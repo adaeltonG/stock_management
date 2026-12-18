@@ -1,0 +1,121 @@
+export type Role = "ADMIN" | "MANAGER" | "STAFF";
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  active?: boolean;
+  lastLoginAt?: string | null;
+  createdAt?: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  _count?: { items: number };
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  contactName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  notes?: string | null;
+  _count?: { items: number; stockEntries: number };
+}
+
+export interface Item {
+  id: string;
+  sku: string;
+  barcode: string | null;
+  name: string;
+  description: string | null;
+  unit: string;
+  categoryId: string | null;
+  supplierId: string | null;
+  category?: { id: string; name: string } | null;
+  supplier?: { id: string; name: string } | null;
+  costPrice: string;
+  quantity: string;
+  reorderLevel: string;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface Movement {
+  id: string;
+  itemId: string;
+  type: "IN" | "OUT" | "ADJUSTMENT" | "STOCKTAKE";
+  quantity: string;
+  quantityBefore: string;
+  quantityAfter: string;
+  unitCost: string | null;
+  reason: string | null;
+  reference: string | null;
+  createdAt: string;
+  item?: { id: string; name: string; sku?: string; unit: string };
+  user?: { id?: string; name: string } | null;
+}
+
+export interface StockEntryLine {
+  id: string;
+  itemId: string | null;
+  description: string | null;
+  quantity: string;
+  unitCost: string;
+  item?: { id: string; name: string; sku: string; unit: string; costPrice: string } | null;
+}
+
+export interface StockEntry {
+  id: string;
+  supplierId: string | null;
+  supplier?: { id: string; name: string } | null;
+  invoiceNumber: string | null;
+  invoiceDate: string | null;
+  source: "MANUAL" | "INVOICE_SCAN";
+  status: "DRAFT" | "POSTED";
+  ocrText?: string | null;
+  notes: string | null;
+  total: string;
+  hasImage?: boolean;
+  createdBy?: { id: string; name: string } | null;
+  postedAt: string | null;
+  createdAt: string;
+  lines?: StockEntryLine[];
+  _count?: { lines: number };
+}
+
+export interface StockTakeLine {
+  id: string;
+  itemId: string;
+  expectedQty: string;
+  countedQty: string | null;
+  countedAt: string | null;
+  countedBy?: { id: string; name: string } | null;
+  item: {
+    id: string;
+    name: string;
+    sku: string;
+    barcode: string | null;
+    unit: string;
+    costPrice: string;
+    quantity: string;
+    category: { id: string; name: string } | null;
+  };
+}
+
+export interface StockTake {
+  id: string;
+  name: string;
+  status: "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+  notes: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  startedBy?: { id: string; name: string } | null;
+  completedBy?: { id: string; name: string } | null;
+  lines?: StockTakeLine[];
+  countedLines?: number;
+  _count?: { lines: number };
+}

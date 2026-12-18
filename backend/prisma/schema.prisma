@@ -1,0 +1,194 @@
+// Stock management platform: database schema
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN // everything, including user management
+  MANAGER // items, stock in, stock takes, reports
+  STAFF // take stock out, count during stock takes
+}
+
+enum MovementType {
+  IN // received from a supplier (stock entry)
+  OUT // taken from stock
+  ADJUSTMENT // manual correction
+  STOCKTAKE // correction applied when a stock take is finalised
+}
+
+enum StockEntryStatus {
+  DRAFT
+  POSTED
+}
+
+enum StockEntrySource {
+  MANUAL
+  INVOICE_SCAN
+}
+
+enum StockTakeStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(STAFF)
+  active       Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  movements         StockMovement[]
+  stockEntries      StockEntry[]
+  stockTakesStarted StockTake[]      @relation("StockTakeStartedBy")
+  stockTakesClosed  StockTake[]      @relation("StockTakeCompletedBy")
+  countedLines      StockTakeLine[]
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  items     Item[]
+}
+
+model Supplier {
+  id           String       @id @default(cuid())
+  name         String       @unique
+  contactName  String?
+  email        String?
+  phone        String?
+  notes        String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  items        Item[]
+  stockEntries StockEntry[]
+}
+
+model Item {
+  id           String    @id @default(cuid())
+  sku          String    @unique
+  barcode      String?   @unique
+  name         String
+  description  String?
+  unit         String    @default("unit")
+  categoryId   String?
+  category     Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  supplierId   String?
+  supplier     Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  costPrice    Decimal   @default(0) @db.Decimal(12, 2)
+  quantity     Decimal   @default(0) @db.Decimal(12, 3)
+  reorderLevel Decimal   @default(0) @db.Decimal(12, 3)
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  movements      StockMovement[]
+  stockEntryLines StockEntryLine[]
+  stockTakeLines StockTakeLine[]
+
+  @@index([name])
+}
+
+model StockMovement {
+  id             String       @id @default(cuid())
+  itemId         String
+  item           Item         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  type           MovementType
+  quantity       Decimal      @db.Decimal(12, 3) // signed change
+  quantityBefore Decimal      @db.Decimal(12, 3)
+  quantityAfter  Decimal      @db.Decimal(12, 3)
+  unitCost       Decimal?     @db.Decimal(12, 2)
+  reason         String?
+  reference      String?
+  userId         String?
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  stockEntryId   String?
+  stockEntry     StockEntry?  @relation(fields: [stockEntryId], references: [id], onDelete: SetNull)
+  stockTakeId    String?
+  stockTake      StockTake?   @relation(fields: [stockTakeId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+
+  @@index([itemId, createdAt])
+  @@index([createdAt])
+  @@index([type])
+}
+
+// A delivery received into stock, entered manually or from a scanned invoice.
+model StockEntry {
+  id            String           @id @default(cuid())
+  supplierId    String?
+  supplier      Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  invoiceNumber String?
+  invoiceDate   DateTime?
+  source        StockEntrySource @default(MANUAL)
+  status        StockEntryStatus @default(DRAFT)
+  imagePath     String?
+  ocrText       String?
+  notes         String?
+  total         Decimal          @default(0) @db.Decimal(12, 2)
+  createdById   String?
+  createdBy     User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  postedAt      DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  lines     StockEntryLine[]
+  movements StockMovement[]
+}
+
+model StockEntryLine {
+  id           String     @id @default(cuid())
+  stockEntryId String
+  stockEntry   StockEntry @relation(fields: [stockEntryId], references: [id], onDelete: Cascade)
+  itemId       String?
+  item         Item?      @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  description  String?
+  quantity     Decimal    @db.Decimal(12, 3)
+  unitCost     Decimal    @default(0) @db.Decimal(12, 2)
+}
+
+model StockTake {
+  id            String          @id @default(cuid())
+  name          String
+  status        StockTakeStatus @default(IN_PROGRESS)
+  notes         String?
+  startedById   String?
+  startedBy     User?           @relation("StockTakeStartedBy", fields: [startedById], references: [id], onDelete: SetNull)
+  completedById String?
+  completedBy   User?           @relation("StockTakeCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  completedAt   DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  lines     StockTakeLine[]
+  movements StockMovement[]
+}
+
+model StockTakeLine {
+  id            String    @id @default(cuid())
+  stockTakeId   String
+  stockTake     StockTake @relation(fields: [stockTakeId], references: [id], onDelete: Cascade)
+  itemId        String
+  item          Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  expectedQty   Decimal   @db.Decimal(12, 3)
+  countedQty    Decimal?  @db.Decimal(12, 3)
+  countedAt     DateTime?
+  countedById   String?
+  countedBy     User?     @relation(fields: [countedById], references: [id], onDelete: SetNull)
+
+  @@unique([stockTakeId, itemId])
+}

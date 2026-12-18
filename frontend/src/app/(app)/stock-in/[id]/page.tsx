@@ -1,0 +1,101 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import useSWR from "swr";
+import { ArrowLeft } from "lucide-react";
+import { date, dateTime, money, num, qty } from "@/lib/format";
+import type { StockEntry } from "@/lib/types";
+import { Badge, Card, Loading, PageHeader, Table } from "@/components/ui";
+import { EntryEditor, InvoicePanel } from "@/components/EntryEditor";
+import { RequireRole } from "@/components/Shell";
+
+type Suggestion = { id: string; name: string; sku: string; score: number };
+
+export default function StockEntryPage() {
+  const { id } = useParams<{ id: string }>();
+  const { data } = useSWR<{ entry: StockEntry; suggestions: Record<string, Suggestion[]> }>(`/stock-entries/${id}`, { revalidateOnFocus: false });
+
+  return (
+    <RequireRole min="MANAGER">
+      <Link href="/stock-in" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-gray-500 hover:text-brand-700">
+        <ArrowLeft className="size-4" /> Stock in
+      </Link>
+      {!data ? (
+        <Loading />
+      ) : data.entry.status === "DRAFT" ? (
+        <>
+          <PageHeader
+            title={data.entry.source === "INVOICE_SCAN" ? "Check scanned invoice" : "Draft delivery"}
+            subtitle="Nothing has been added to stock yet."
+          />
+          <EntryEditor key={data.entry.id} entry={data.entry} suggestions={data.suggestions} />
+        </>
+      ) : (
+        <PostedEntry entry={data.entry} />
+      )}
+    </RequireRole>
+  );
+}
+
+function PostedEntry({ entry }: { entry: StockEntry }) {
+  return (
+    <>
+      <PageHeader
+        title={`Delivery${entry.invoiceNumber ? ` ${entry.invoiceNumber}` : ""}`}
+        subtitle={
+          <>
+            {entry.supplier?.name ?? "No supplier"} · {date(entry.invoiceDate ?? entry.createdAt)} · added to stock {dateTime(entry.postedAt)} by{" "}
+            {entry.createdBy?.name ?? "—"}
+          </>
+        }
+        actions={<Badge color="green">In stock</Badge>}
+      />
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Card className={entry.hasImage || entry.ocrText ? "xl:col-span-2" : "xl:col-span-3"}>
+          <Table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th className="text-right">Qty</th>
+                <th className="text-right">Unit cost</th>
+                <th className="text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entry.lines?.map((l) => (
+                <tr key={l.id}>
+                  <td>
+                    {l.item ? (
+                      <Link href={`/items/${l.item.id}`} className="font-medium hover:text-brand-700">
+                        {l.item.name}
+                      </Link>
+                    ) : (
+                      l.description
+                    )}
+                    {l.description && l.item && l.description !== l.item.name && <div className="text-xs text-gray-400">{l.description}</div>}
+                  </td>
+                  <td className="text-right tabular-nums">
+                    {qty(l.quantity)} {l.item?.unit}
+                  </td>
+                  <td className="text-right tabular-nums">{money(l.unitCost)}</td>
+                  <td className="text-right tabular-nums">{money(num(l.quantity) * num(l.unitCost))}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t border-gray-200">
+                <td colSpan={3} className="px-4 py-3 text-right font-semibold">
+                  Total
+                </td>
+                <td className="px-4 py-3 text-right font-bold tabular-nums">{money(entry.total)}</td>
+              </tr>
+            </tfoot>
+          </Table>
+          {entry.notes && <p className="whitespace-pre-line border-t border-gray-100 p-4 text-sm text-gray-600">{entry.notes}</p>}
+        </Card>
+        {(entry.hasImage || entry.ocrText) && <InvoicePanel entry={entry} />}
+      </div>
+    </>
+  );
+}

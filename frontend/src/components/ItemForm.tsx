@@ -1,0 +1,182 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import useSWR from "swr";
+import { ScanLine } from "lucide-react";
+import { api, errorMessage } from "@/lib/api";
+import { num } from "@/lib/format";
+import type { Category, Item, Supplier } from "@/lib/types";
+import { Button, Field, Input, Modal, Select, Textarea } from "./ui";
+import { CameraScanner, scanFeedback } from "./scanner";
+import { useToast } from "./toast";
+
+const UNITS = ["unit", "each", "box", "case", "pack", "bottle", "can", "bag", "kg", "g", "litre", "ml", "roll", "pair", "set"];
+
+export function ItemForm({ item, open, onClose, onSaved }: { item?: Item | null; open: boolean; onClose: () => void; onSaved: (item: Item) => void }) {
+  const toast = useToast();
+  const { data: cats, mutate: refreshCats } = useSWR<{ categories: Category[] }>(open ? "/categories" : null);
+  const { data: sups } = useSWR<{ suppliers: Supplier[] }>(open ? "/suppliers" : null);
+  const [form, setForm] = useState(() => initial(item));
+  const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [lastItemId, setLastItemId] = useState(item?.id);
+
+  // Reset the form when a different item is opened.
+  if (item?.id !== lastItemId) {
+    setLastItemId(item?.id);
+    setForm(initial(item));
+  }
+
+  const set = (k: keyof ReturnType<typeof initial>) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  async function addCategory() {
+    const name = window.prompt("New category name");
+    if (!name?.trim()) return;
+    try {
+      const { category } = await api<{ category: Category }>("/categories", { body: { name } });
+      await refreshCats();
+      setForm((f) => ({ ...f, categoryId: category.id }));
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const body = {
+        name: form.name,
+        sku: form.sku || null,
+        barcode: form.barcode || null,
+        description: form.description || null,
+        unit: form.unit || "unit",
+        categoryId: form.categoryId || null,
+        supplierId: form.supplierId || null,
+        costPrice: num(form.costPrice),
+        reorderLevel: num(form.reorderLevel),
+        ...(item ? {} : { quantity: num(form.quantity) }),
+      };
+      const res = item
+        ? await api<{ item: Item }>(`/items/${item.id}`, { method: "PATCH", body })
+        : await api<{ item: Item }>("/items", { body });
+      toast(item ? "Item updated" : "Item added");
+      onSaved(res.item);
+      if (!item) setForm(initial(null));
+      onClose();
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={item ? `Edit ${item.name}` : "Add item"}
+      wide
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="item-form" loading={busy}>
+            {item ? "Save changes" : "Add item"}
+          </Button>
+        </>
+      }
+    >
+      <form id="item-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+        <Field label="Name *" className="sm:col-span-2">
+          <Input required value={form.name} onChange={set("name")} autoFocus />
+        </Field>
+        <Field label="SKU / code" hint={item ? undefined : "Leave blank to generate one"}>
+          <Input value={form.sku} onChange={set("sku")} />
+        </Field>
+        <Field label="Barcode">
+          <div className="flex gap-2">
+            <Input value={form.barcode} onChange={set("barcode")} data-scanner="true" placeholder="Scan or type" />
+            <Button type="button" variant="secondary" onClick={() => setScanning((s) => !s)} aria-label="Scan barcode with camera">
+              <ScanLine className="size-5" />
+            </Button>
+          </div>
+        </Field>
+        {scanning && (
+          <div className="sm:col-span-2">
+            <CameraScanner
+              onScan={(code) => {
+                scanFeedback();
+                setForm((f) => ({ ...f, barcode: code }));
+                setScanning(false);
+              }}
+            />
+          </div>
+        )}
+        <Field label="Category">
+          <div className="flex gap-2">
+            <Select value={form.categoryId} onChange={set("categoryId")}>
+              <option value="">No category</option>
+              {cats?.categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+            <Button type="button" variant="secondary" onClick={addCategory}>
+              New
+            </Button>
+          </div>
+        </Field>
+        <Field label="Supplier">
+          <Select value={form.supplierId} onChange={set("supplierId")}>
+            <option value="">No supplier</option>
+            {sups?.suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Unit">
+          <Input list="units" value={form.unit} onChange={set("unit")} />
+          <datalist id="units">
+            {UNITS.map((u) => (
+              <option key={u} value={u} />
+            ))}
+          </datalist>
+        </Field>
+        <Field label="Cost price (per unit)">
+          <Input type="number" inputMode="decimal" step="0.01" min="0" value={form.costPrice} onChange={set("costPrice")} />
+        </Field>
+        <Field label="Reorder level" hint="You'll be warned when stock falls to this level">
+          <Input type="number" inputMode="decimal" step="any" min="0" value={form.reorderLevel} onChange={set("reorderLevel")} />
+        </Field>
+        {!item && (
+          <Field label="Opening quantity">
+            <Input type="number" inputMode="decimal" step="any" min="0" value={form.quantity} onChange={set("quantity")} />
+          </Field>
+        )}
+        <Field label="Description / notes" className="sm:col-span-2">
+          <Textarea rows={2} value={form.description} onChange={set("description")} />
+        </Field>
+      </form>
+    </Modal>
+  );
+}
+
+function initial(item?: Item | null) {
+  return {
+    name: item?.name ?? "",
+    sku: item?.sku ?? "",
+    barcode: item?.barcode ?? "",
+    description: item?.description ?? "",
+    unit: item?.unit ?? "unit",
+    categoryId: item?.categoryId ?? "",
+    supplierId: item?.supplierId ?? "",
+    costPrice: item ? String(num(item.costPrice)) : "",
+    reorderLevel: item ? String(num(item.reorderLevel)) : "",
+    quantity: "",
+  };
+}

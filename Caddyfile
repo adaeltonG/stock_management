@@ -1,0 +1,27 @@
+# Caddy serves the app over HTTPS (needed for the iPad/phone camera barcode scanner).
+# SITE_ADDRESS examples:
+#   stock.yourcompany.com   -> free trusted certificate from Let's Encrypt (domain must point at this server)
+#   https://192.168.1.50    -> Caddy's own certificate (devices must trust it once, see README)
+{$SITE_ADDRESS} {
+	encode gzip zstd
+
+	request_body {
+		max_size 25MB
+	}
+
+	handle /api/* {
+		reverse_proxy backend:4000
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(self)"
+		-Server
+	}
+}

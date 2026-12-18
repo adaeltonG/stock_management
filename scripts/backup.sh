@@ -1,0 +1,10 @@
+#!/bin/sh
+# Back up the database and uploaded invoice photos into ./backups
+# Run from the project folder. Example cron (daily at 2am):
+#   0 2 * * * cd /opt/stock_management && ./scripts/backup.sh >> backups/backup.log 2>&1
+set -e
+mkdir -p backups
+STAMP=$(date +%Y%m%d-%H%M%S)
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "backups/db-$STAMP.dump"
+docker compose exec -T backend tar -czf - -C /data uploads > "backups/uploads-$STAMP.tar.gz"
+echo "Backup written: backups/db-$STAMP.dump and backups/uploads-$STAMP.tar.gz"
