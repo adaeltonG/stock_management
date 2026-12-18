@@ -47,23 +47,26 @@ export function Button({
   );
 }
 
+/** Full width unless the caller sets its own width (e.g. w-auto). */
+const width = (className?: string) => (/(^|\s)(w-|min-w-|max-w-)/.test(className ?? "") ? "" : "w-full");
+
 const fieldBase =
-  "w-full rounded-lg border border-gray-300 bg-white px-3 text-gray-900 placeholder:text-gray-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 disabled:bg-gray-50";
+  "rounded-lg border border-gray-300 bg-white px-3 text-gray-900 placeholder:text-gray-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 disabled:bg-gray-50";
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={clsx(fieldBase, "h-11", className)} />;
+  return <input {...props} className={clsx(fieldBase, width(className), "h-11", className)} />;
 }
 
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select {...props} className={clsx(fieldBase, "h-11 pr-8", className)}>
+    <select {...props} className={clsx(fieldBase, width(className), "h-11 pr-8", className)}>
       {children}
     </select>
   );
 }
 
 export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...props} className={clsx(fieldBase, "py-2", className)} />;
+  return <textarea {...props} className={clsx(fieldBase, width(className), "py-2", className)} />;
 }
 
 export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {

@@ -3,12 +3,13 @@
 import { useState } from "react";
 import useSWR from "swr";
 import clsx from "clsx";
-import { BarChart3, Download, FileDown, Play } from "lucide-react";
+import { BarChart3, Download, FileDown, FileText, LineChart, Play } from "lucide-react";
 import { errorMessage, qs } from "@/lib/api";
 import { isoDate, money, qty } from "@/lib/format";
 import type { Category, StockTake, Supplier } from "@/lib/types";
 import { Button, Card, Field, Input, Loading, PageHeader, Select, Table } from "@/components/ui";
 import { RequireRole } from "@/components/Shell";
+import { InsightsView } from "@/components/InsightsView";
 
 type Def = { key: string; title: string; description: string; params: string[] };
 type Column = { key: string; label: string; format?: string; align?: "left" | "right" };
@@ -37,7 +38,7 @@ const PRESETS: [string, () => [string, string]][] = [
   ["Last month", () => { const d = new Date(); return [isoDate(new Date(d.getFullYear(), d.getMonth() - 1, 1)), isoDate(new Date(d.getFullYear(), d.getMonth(), 0))]; }],
 ];
 
-export default function ReportsPage() {
+function DetailedReports() {
   const { data: defs } = useSWR<{ reports: Def[] }>("/reports");
   const { data: cats } = useSWR<{ categories: Category[] }>("/categories");
   const { data: sups } = useSWR<{ suppliers: Supplier[] }>("/suppliers");
@@ -72,8 +73,7 @@ export default function ReportsPage() {
   const sep = query() ? "&" : "?";
 
   return (
-    <RequireRole min="MANAGER">
-      <PageHeader title="Reports" subtitle="View on screen, or download as PDF or CSV (opens in Excel)." />
+    <>
       {!defs ? (
         <Loading />
       ) : (
@@ -249,6 +249,54 @@ export default function ReportsPage() {
             )}
           </div>
         </div>
+      )}
+    </>
+  );
+}
+
+type Tab = "insights" | "detailed";
+
+export default function ReportsPage() {
+  // Links like /reports?report=usage open the detailed reports directly.
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get("report") ? "detailed" : "insights"));
+
+  return (
+    <RequireRole min="MANAGER">
+      <PageHeader
+        title="Reports"
+        subtitle={tab === "insights" ? "How your stock is used, at a glance." : "View on screen, or download as PDF or CSV (opens in Excel)."}
+      />
+      <div className="no-print mb-6 flex gap-1 border-b border-gray-200" role="tablist">
+        {(
+          [
+            ["insights", "Insights", LineChart],
+            ["detailed", "Detailed reports", FileText],
+          ] as const
+        ).map(([key, label, Icon]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={clsx(
+              "-mb-px inline-flex h-11 items-center gap-2 border-b-2 px-4 text-sm font-semibold transition",
+              tab === key ? "border-brand-700 text-brand-800" : "border-transparent text-gray-500 hover:text-gray-800",
+            )}
+          >
+            <Icon className="size-4" /> {label}
+          </button>
+        ))}
+      </div>
+      {tab === "insights" ? (
+        <InsightsView
+          onOpenReport={(key) => {
+            // DetailedReports reads the report key from the URL when it mounts.
+            window.history.replaceState(null, "", `/reports?report=${key}`);
+            setTab("detailed");
+          }}
+        />
+      ) : (
+        <DetailedReports />
       )}
     </RequireRole>
   );
