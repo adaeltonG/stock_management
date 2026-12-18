@@ -263,6 +263,7 @@ export default function ReportsPage() {
   return (
     <RequireRole min="MANAGER">
       <PageHeader
+        flush
         title="Reports"
         subtitle={tab === "insights" ? "How your stock is used, at a glance." : "View on screen, or download as PDF or CSV (opens in Excel)."}
       />

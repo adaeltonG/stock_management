@@ -1,27 +1,68 @@
 @import "tailwindcss";
 
+/*
+ * "Stockroom ledger" look: warm paper, hairline rules, forest green used sparingly,
+ * IBM Plex Sans for text and Plex Mono for codes and figures.
+ */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --color-brand-50: #f0fdf4;
-  --color-brand-100: #dcfce7;
-  --color-brand-200: #bbf7d0;
-  --color-brand-500: #22c55e;
-  --color-brand-600: #16a34a;
-  --color-brand-700: #15803d;
-  --color-brand-800: #166534;
-  --color-brand-900: #14532d;
-  --color-brand-950: #052e16;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+
+  /* Forest green */
+  --color-brand-50: #eef5ef;
+  --color-brand-100: #d9eadc;
+  --color-brand-200: #b5d4bb;
+  --color-brand-300: #86b791;
+  --color-brand-400: #559769;
+  --color-brand-500: #3a8452;
+  --color-brand-600: #2f7a45;
+  --color-brand-700: #256238;
+  --color-brand-800: #1d4e2d;
+  --color-brand-900: #163c23;
+  --color-brand-950: #0c2414;
+
+  /* Warm, slightly olive neutrals instead of cool blue-grey */
+  --color-gray-50: #f8f7f3;
+  --color-gray-100: #f0eee8;
+  --color-gray-200: #e3e0d7;
+  --color-gray-300: #cfcbbf;
+  --color-gray-400: #a29e91;
+  --color-gray-500: #76736a;
+  --color-gray-600: #5a5850;
+  --color-gray-700: #44433d;
+  --color-gray-800: #2c2b27;
+  --color-gray-900: #1c1c19;
+  --color-gray-950: #111110;
+
+  /* Tighter corners, flat surfaces */
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --shadow-sm: 0 0 #0000;
 }
 
 :root {
   color-scheme: light;
+  --paper: #f4f2ec;
 }
 
 body {
-  background: #f6f8f6;
-  color: #111827;
+  background: var(--paper);
+  color: var(--color-gray-900);
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Figures, SKUs and quantities read like a ledger. */
+.tabular-nums,
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: var(--color-brand-200);
 }
 
 /* iPad: stop double-tap zoom on buttons, keep inputs >=16px so Safari doesn't zoom. */

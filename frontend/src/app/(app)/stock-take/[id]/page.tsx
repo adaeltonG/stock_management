@@ -174,7 +174,7 @@ export default function CountPage() {
       )}
 
       {/* Filters */}
-      <div className="sticky top-0 z-10 -mx-4 mb-4 bg-[#f6f8f6]/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 lg:top-0">
+      <div className="sticky top-0 z-10 -mx-4 mb-4 bg-(--paper)/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 lg:top-0">
         <div className="flex flex-wrap gap-2">
           {(
             [
@@ -188,15 +188,15 @@ export default function CountPage() {
               key={key}
               onClick={() => setFilter(key)}
               className={clsx(
-                "h-11 rounded-full px-4 text-sm font-semibold transition",
-                filter === key ? "bg-brand-700 text-white" : "bg-white text-gray-700 ring-1 ring-gray-200",
+                "h-11 rounded-md px-4 text-sm font-medium transition",
+                filter === key ? "bg-gray-900 text-white" : "bg-white text-gray-700 ring-1 ring-inset ring-gray-300 hover:bg-gray-50",
               )}
             >
               {label}
             </button>
           ))}
           {categories.length > 1 && (
-            <Select className="h-11 w-auto rounded-full" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <Select className="h-11 w-auto" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">All categories</option>
               {categories.map(([cid, name]) => (
                 <option key={cid} value={cid}>
@@ -207,7 +207,7 @@ export default function CountPage() {
           )}
           <div className="relative min-w-48 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-            <Input className="rounded-full pl-9" placeholder="Find item" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input className="pl-9" placeholder="Find item" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
         </div>
       </div>

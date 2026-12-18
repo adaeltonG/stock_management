@@ -17,23 +17,40 @@ import {
   LogOut,
   Menu,
   X,
-  Boxes,
   KeyRound,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { Spinner } from "./ui";
+import { Mark } from "./Mark";
 
-const NAV: { href: string; label: string; icon: typeof Package; min: Role }[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard, min: "STAFF" },
-  { href: "/take", label: "Take Stock Out", icon: ScanLine, min: "STAFF" },
-  { href: "/stock-take", label: "Stock Take", icon: ClipboardCheck, min: "STAFF" },
-  { href: "/items", label: "Items", icon: Package, min: "STAFF" },
-  { href: "/stock-in", label: "Stock In", icon: Truck, min: "MANAGER" },
-  { href: "/movements", label: "Movements", icon: History, min: "MANAGER" },
-  { href: "/reports", label: "Reports", icon: BarChart3, min: "MANAGER" },
-  { href: "/users", label: "Users", icon: Users, min: "ADMIN" },
-  { href: "/settings", label: "Settings", icon: Settings, min: "MANAGER" },
+type NavItem = { href: string; label: string; icon: typeof Package; min: Role };
+
+const NAV: { group: string; items: NavItem[] }[] = [
+  {
+    group: "Daily",
+    items: [
+      { href: "/", label: "Overview", icon: LayoutDashboard, min: "STAFF" },
+      { href: "/take", label: "Take stock out", icon: ScanLine, min: "STAFF" },
+      { href: "/stock-take", label: "Stock take", icon: ClipboardCheck, min: "STAFF" },
+      { href: "/items", label: "Items", icon: Package, min: "STAFF" },
+    ],
+  },
+  {
+    group: "Manage",
+    items: [
+      { href: "/stock-in", label: "Deliveries", icon: Truck, min: "MANAGER" },
+      { href: "/movements", label: "Movements", icon: History, min: "MANAGER" },
+      { href: "/reports", label: "Reports", icon: BarChart3, min: "MANAGER" },
+    ],
+  },
+  {
+    group: "Admin",
+    items: [
+      { href: "/users", label: "Users", icon: Users, min: "ADMIN" },
+      { href: "/settings", label: "Settings", icon: Settings, min: "MANAGER" },
+    ],
+  },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -60,77 +77,105 @@ export function Shell({ children }: { children: ReactNode }) {
     );
   }
 
-  const links = NAV.filter((n) => can(n.min));
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((n) => can(n.min)) })).filter((g) => g.items.length);
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   const nav = (
-    <nav className="flex flex-1 flex-col gap-1 px-3">
-      {links.map(({ href, label, icon: Icon }) => (
-        <Link
-          key={href}
-          href={href}
-          className={clsx(
-            "flex items-center gap-3 rounded-lg px-3 py-3 text-[15px] font-medium transition-colors",
-            isActive(href) ? "bg-white/15 text-white" : "text-brand-100 hover:bg-white/10 hover:text-white",
-          )}
-        >
-          <Icon className="size-5" />
-          {label}
-        </Link>
+    <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 pt-2">
+      {groups.map((g) => (
+        <div key={g.group}>
+          <p className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">{g.group}</p>
+          <div className="flex flex-col gap-0.5">
+            {g.items.map(({ href, label, icon: Icon }) => {
+              const active = isActive(href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={clsx(
+                    "relative flex items-center gap-3 rounded-md px-3 py-2.5 text-[15px] transition-colors",
+                    active
+                      ? "bg-white font-medium text-gray-900 ring-1 ring-gray-200"
+                      : "text-gray-600 hover:bg-gray-200/50 hover:text-gray-900",
+                  )}
+                >
+                  {active && <span className="absolute inset-y-2 -left-3 w-[3px] rounded-r bg-brand-600" aria-hidden />}
+                  <Icon className={clsx("size-[18px]", active ? "text-brand-700" : "text-gray-400")} strokeWidth={1.75} />
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
       ))}
     </nav>
   );
 
+  const initials = user.name
+    .split(/\s+/)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
   const userBox = (
-    <div className="border-t border-white/10 p-3">
-      <div className="px-3 pb-2">
-        <p className="truncate text-sm font-semibold text-white">{user.name}</p>
-        <p className="text-xs text-brand-200">{user.role.charAt(0) + user.role.slice(1).toLowerCase()}</p>
+    <div className="border-t border-gray-200 p-3">
+      <div className="flex items-center gap-3 px-3 py-2">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-semibold text-gray-700">{initials}</span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-gray-900">{user.name}</p>
+          <p className="text-xs text-gray-500">{user.role.charAt(0) + user.role.slice(1).toLowerCase()}</p>
+        </div>
       </div>
-      <Link href="/account" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-brand-100 hover:bg-white/10 hover:text-white">
-        <KeyRound className="size-4" /> My account
-      </Link>
-      <button onClick={logout} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-brand-100 hover:bg-white/10 hover:text-white">
-        <LogOut className="size-4" /> Sign out
-      </button>
+      <div className="mt-1 flex gap-1">
+        <Link href="/account" className="flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm text-gray-600 hover:bg-gray-200/50 hover:text-gray-900">
+          <KeyRound className="size-4" strokeWidth={1.75} /> Account
+        </Link>
+        <button onClick={logout} className="flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm text-gray-600 hover:bg-gray-200/50 hover:text-gray-900">
+          <LogOut className="size-4" strokeWidth={1.75} /> Sign out
+        </button>
+      </div>
     </div>
   );
 
   const brand = (
-    <div className="flex items-center gap-2.5 px-6 py-5">
-      <div className="flex size-9 items-center justify-center rounded-lg bg-white/15">
-        <Boxes className="size-5 text-white" />
-      </div>
-      <span className="text-lg font-bold text-white">Stock Manager</span>
+    <div className="flex items-center gap-2.5 px-6 pb-4 pt-6">
+      <Mark className="size-7" />
+      <span className="text-[17px] font-semibold tracking-[-0.02em] text-gray-900">
+        Stock <span className="font-normal text-gray-500">Manager</span>
+      </span>
     </div>
   );
 
   return (
     <div className="min-h-screen lg:pl-64 print:pl-0">
       {/* Desktop / iPad landscape sidebar */}
-      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-brand-900 lg:flex">
+      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-gray-200 bg-[#efece4] lg:flex">
         {brand}
         {nav}
         {userBox}
       </aside>
 
       {/* Mobile / iPad portrait top bar */}
-      <header className="no-print sticky top-0 z-30 flex items-center justify-between bg-brand-900 px-4 py-3 lg:hidden">
-        <div className="flex items-center gap-2 text-white">
-          <Boxes className="size-5" />
-          <span className="font-bold">Stock Manager</span>
+      <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-gray-200 bg-[#efece4]/95 px-4 py-2.5 backdrop-blur lg:hidden">
+        <div className="flex items-center gap-2">
+          <Mark className="size-6" />
+          <span className="font-semibold tracking-[-0.02em] text-gray-900">
+            Stock <span className="font-normal text-gray-500">Manager</span>
+          </span>
         </div>
-        <button onClick={() => setOpen(true)} className="rounded-lg p-2 text-white hover:bg-white/10" aria-label="Open menu">
+        <button onClick={() => setOpen(true)} className="rounded-md p-2 text-gray-700 hover:bg-gray-200/60" aria-label="Open menu">
           <Menu className="size-6" />
         </button>
       </header>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-brand-900">
+          <div className="absolute inset-0 bg-gray-950/35" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-[#efece4] shadow-2xl">
             <div className="flex items-center justify-between pr-3">
               {brand}
-              <button onClick={() => setOpen(false)} className="rounded-lg p-2 text-white hover:bg-white/10" aria-label="Close menu">
+              <button onClick={() => setOpen(false)} className="rounded-md p-2 text-gray-700 hover:bg-gray-200/60" aria-label="Close menu">
                 <X className="size-6" />
               </button>
             </div>
@@ -140,7 +185,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8 print:max-w-none print:p-0">{children}</main>
+      <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:px-10 lg:py-9 print:max-w-none print:p-0">{children}</main>
     </div>
   );
 }

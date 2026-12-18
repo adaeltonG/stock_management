@@ -48,7 +48,7 @@ export function BarChart({
               {d.value > 0 && (
                 <path
                   d={`M${x},${top + h} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${top + h} Z`}
-                  fill={hover === i ? "#166534" : "#16a34a"}
+                  fill={hover === i ? "#1d4e2d" : "#2f7a45"}
                 />
               )}
               {/* Larger invisible hit target */}

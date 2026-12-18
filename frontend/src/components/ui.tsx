@@ -8,11 +8,11 @@ type Variant = "primary" | "secondary" | "danger" | "ghost" | "outline";
 type Size = "sm" | "md" | "lg" | "xl";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-brand-700 text-white hover:bg-brand-800 active:bg-brand-900 shadow-sm",
-  secondary: "bg-brand-50 text-brand-800 hover:bg-brand-100 active:bg-brand-200",
-  outline: "border border-gray-300 bg-white text-gray-800 hover:bg-gray-50 active:bg-gray-100",
-  danger: "bg-red-600 text-white hover:bg-red-700 active:bg-red-800 shadow-sm",
-  ghost: "text-gray-700 hover:bg-gray-100 active:bg-gray-200",
+  primary: "bg-brand-700 text-white hover:bg-brand-800 active:bg-brand-900",
+  secondary: "bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200 hover:bg-brand-100 active:bg-brand-200",
+  outline: "border border-gray-300 bg-white text-gray-800 hover:border-gray-400 hover:bg-gray-50 active:bg-gray-100",
+  danger: "bg-red-700 text-white hover:bg-red-800 active:bg-red-900",
+  ghost: "text-gray-700 hover:bg-gray-200/60 active:bg-gray-200",
 };
 const sizes: Record<Size, string> = {
   sm: "h-9 px-3 text-sm gap-1.5",
@@ -35,7 +35,7 @@ export function Button({
       {...props}
       disabled={disabled || loading}
       className={clsx(
-        "inline-flex select-none items-center justify-center rounded-lg font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex select-none items-center justify-center rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         variants[variant],
         sizes[size],
         className,
@@ -51,7 +51,7 @@ export function Button({
 const width = (className?: string) => (/(^|\s)(w-|min-w-|max-w-)/.test(className ?? "") ? "" : "w-full");
 
 const fieldBase =
-  "rounded-lg border border-gray-300 bg-white px-3 text-gray-900 placeholder:text-gray-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 disabled:bg-gray-50";
+  "rounded-md border border-gray-300 bg-white px-3 text-gray-900 placeholder:text-gray-400 hover:border-gray-400 focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/15 disabled:bg-gray-50";
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={clsx(fieldBase, width(className), "h-11", className)} />;
@@ -72,7 +72,7 @@ export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
 export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <label className={clsx("block", className)}>
-      <span className="mb-1 block text-sm font-medium text-gray-700">{label}</span>
+      <span className="mb-1.5 block text-[13px] font-medium text-gray-600">{label}</span>
       {children}
       {hint && <span className="mt-1 block text-xs text-gray-500">{hint}</span>}
     </label>
@@ -80,14 +80,15 @@ export function Field({ label, hint, children, className }: { label: string; hin
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={clsx("rounded-xl border border-gray-200 bg-white shadow-sm", className)}>{children}</div>;
+  return <div className={clsx("rounded-lg border border-gray-200 bg-white", className)}>{children}</div>;
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+/** `flush`: no rule underneath, for pages that put tabs right below the header. */
+export function PageHeader({ title, subtitle, actions, flush }: { title: string; subtitle?: ReactNode; actions?: ReactNode; flush?: boolean }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className={clsx("flex flex-wrap items-end justify-between gap-4", flush ? "mb-4" : "mb-7 border-b border-gray-200 pb-5")}>
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900">{title}</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-gray-900">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-gray-500">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -96,16 +97,17 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 }
 
 const badgeColors = {
-  green: "bg-brand-100 text-brand-800",
-  gray: "bg-gray-100 text-gray-700",
-  red: "bg-red-100 text-red-700",
-  amber: "bg-amber-100 text-amber-800",
-  blue: "bg-sky-100 text-sky-800",
+  green: "bg-brand-50 text-brand-800 ring-brand-200 [--dot:var(--color-brand-600)]",
+  gray: "bg-gray-50 text-gray-700 ring-gray-200 [--dot:var(--color-gray-400)]",
+  red: "bg-red-50 text-red-800 ring-red-200 [--dot:var(--color-red-600)]",
+  amber: "bg-amber-50 text-amber-900 ring-amber-200 [--dot:var(--color-amber-500)]",
+  blue: "bg-sky-50 text-sky-900 ring-sky-200 [--dot:var(--color-sky-600)]",
 };
 
 export function Badge({ color = "gray", children }: { color?: keyof typeof badgeColors; children: ReactNode }) {
   return (
-    <span className={clsx("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold", badgeColors[color])}>
+    <span className={clsx("inline-flex items-center gap-1.5 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset", badgeColors[color])}>
+      <span className="size-1.5 rounded-full bg-(--dot)" aria-hidden />
       {children}
     </span>
   );
@@ -126,7 +128,7 @@ export function Loading() {
 export function Empty({ icon, title, children }: { icon?: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-14 text-center">
-      {icon && <div className="mb-3 text-gray-300">{icon}</div>}
+      {icon && <div className="mb-3 text-gray-400">{icon}</div>}
       <p className="font-semibold text-gray-700">{title}</p>
       {children && <div className="mt-1 text-sm text-gray-500">{children}</div>}
     </div>
@@ -156,19 +158,19 @@ export function Modal({
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/35 sm:items-center sm:p-4" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onMouseDown={(e) => e.stopPropagation()}
         className={clsx(
-          "flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl",
+          "flex max-h-[92vh] w-full flex-col rounded-t-xl bg-white shadow-2xl ring-1 ring-black/5 sm:rounded-xl",
           wide ? "sm:max-w-3xl" : "sm:max-w-lg",
         )}
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
-          <h2 className="text-lg font-semibold">{title}</h2>
+          <h2 className="text-[17px] font-semibold tracking-tight">{title}</h2>
           <button onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-gray-500 hover:bg-gray-100">
             <X className="size-5" />
           </button>
@@ -183,7 +185,7 @@ export function Modal({
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={clsx("overflow-x-auto", className)}>
-      <table className="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-3 [&_th]:text-xs [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-gray-500 [&_thead]:border-b [&_thead]:border-gray-200 [&_thead]:bg-gray-50 [&_tbody_tr]:border-b [&_tbody_tr]:border-gray-100 [&_tbody_tr:last-child]:border-0">
+      <table className="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-[12px] [&_th]:font-medium [&_th]:text-gray-500 [&_thead]:border-b [&_thead]:border-gray-200 [&_thead]:bg-gray-50/70 [&_tbody_tr]:border-b [&_tbody_tr]:border-gray-100 [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-gray-50/60">
         {children}
       </table>
     </div>

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import useSWR from "swr";
-import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Camera, ClipboardCheck, Package, PackageX, ScanLine, Wallet } from "lucide-react";
+import clsx from "clsx";
+import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Camera, ClipboardCheck, ScanLine } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { date, dateTime, isoDate, money, movementLabel, num, qty } from "@/lib/format";
+import { dateTime, isoDate, money, movementLabel, num, qty } from "@/lib/format";
 import type { Movement } from "@/lib/types";
 import { Badge, Card, Loading, PageHeader } from "@/components/ui";
 import { BarChart } from "@/components/BarChart";
@@ -23,7 +24,7 @@ type Dashboard = {
 };
 
 export default function DashboardPage() {
-  const { user, can } = useAuth();
+  const { can } = useAuth();
   const { data } = useSWR<Dashboard>("/dashboard", { refreshInterval: 60_000 });
 
   if (!data) return <Loading />;
@@ -38,67 +39,97 @@ export default function DashboardPage() {
   });
 
   const tiles = [
-    { label: "Active items", value: data.itemCount.toLocaleString(), icon: Package, href: "/items" },
-    { label: "Stock value", value: money(data.stockValue), icon: Wallet, href: can("MANAGER") ? "/reports" : undefined },
-    { label: "Low stock", value: data.lowStockCount, icon: AlertTriangle, href: "/items?status=low", warn: data.lowStockCount > 0 },
-    { label: "Out of stock", value: data.outOfStock, icon: PackageX, href: "/items?status=out", warn: data.outOfStock > 0 },
+    { label: "Active items", value: data.itemCount.toLocaleString(), note: "in the catalogue", href: "/items" },
+    { label: "Stock value", value: money(data.stockValue), note: "at cost price", href: can("MANAGER") ? "/reports" : undefined },
+    { label: "Low stock", value: String(data.lowStockCount), note: "at or below reorder level", href: "/items?status=low", warn: data.lowStockCount > 0 },
+    { label: "Out of stock", value: String(data.outOfStock), note: "nothing left", href: "/items?status=out", warn: data.outOfStock > 0 },
   ];
 
   const actions = [
-    { href: "/take", label: "Take stock out", icon: ScanLine, min: "STAFF" as const },
-    { href: "/stock-in/new", label: "Receive delivery", icon: ArrowDownToLine, min: "MANAGER" as const },
-    { href: "/stock-in/scan", label: "Scan an invoice", icon: Camera, min: "MANAGER" as const },
-    { href: "/stock-take", label: "Stock take", icon: ClipboardCheck, min: "STAFF" as const },
+    { href: "/take", label: "Take stock out", note: "Scan or search items", icon: ScanLine, min: "STAFF" as const },
+    { href: "/stock-in/new", label: "Receive delivery", note: "Enter a delivery by hand", icon: ArrowDownToLine, min: "MANAGER" as const },
+    { href: "/stock-in/scan", label: "Scan an invoice", note: "Photo to delivery draft", icon: Camera, min: "MANAGER" as const },
+    { href: "/stock-take", label: "Stock take", note: "Count what's on the shelves", icon: ClipboardCheck, min: "STAFF" as const },
   ].filter((a) => can(a.min));
+
+  const today = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <>
-      <PageHeader title={`Hello, ${user?.name.split(" ")[0]}`} subtitle={date(new Date())} />
+      <PageHeader
+        title="Overview"
+        subtitle={
+          <>
+            {today} · {data.movementsToday} movement{data.movementsToday === 1 ? "" : "s"} today
+          </>
+        }
+      />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {actions.map(({ href, label, icon: Icon }) => (
+      <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {actions.map(({ href, label, note, icon: Icon }, i) => (
           <Link
             key={href}
             href={href}
-            className="flex flex-col items-center justify-center gap-2 rounded-xl bg-brand-700 px-3 py-5 text-center font-semibold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.98]"
+            className={clsx(
+              "group flex items-center gap-3.5 rounded-lg px-4 py-4 transition active:scale-[0.99]",
+              i === 0
+                ? "bg-brand-700 text-white hover:bg-brand-800"
+                : "border border-gray-200 bg-white text-gray-900 hover:border-gray-300 hover:bg-gray-50",
+            )}
           >
-            <Icon className="size-7" />
-            {label}
+            <span
+              className={clsx(
+                "flex size-10 shrink-0 items-center justify-center rounded-md",
+                i === 0 ? "bg-white/12 text-white" : "bg-brand-50 text-brand-700",
+              )}
+            >
+              <Icon className="size-5" strokeWidth={1.75} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold leading-tight">{label}</span>
+              <span className={clsx("mt-0.5 block truncate text-[13px]", i === 0 ? "text-brand-100" : "text-gray-500")}>{note}</span>
+            </span>
+            <ArrowRight className={clsx("size-4 shrink-0 transition group-hover:translate-x-0.5", i === 0 ? "text-brand-200" : "text-gray-300")} />
           </Link>
         ))}
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {tiles.map(({ label, value, icon: Icon, href, warn }) => {
+      <Card className="mb-8 grid grid-cols-2 divide-gray-200 overflow-hidden max-lg:[&>*:nth-child(-n+2)]:border-b max-lg:[&>*:nth-child(odd)]:border-r lg:grid-cols-4 lg:divide-x">
+        {tiles.map(({ label, value, note, href, warn }) => {
           const body = (
-            <Card className="h-full p-4 transition hover:border-brand-300">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-gray-500">{label}</span>
-                <Icon className={`size-5 ${warn ? "text-amber-500" : "text-brand-600"}`} />
-              </div>
-              <p className="mt-2 text-2xl font-bold tabular-nums">{value}</p>
-            </Card>
+            <div className="h-full px-5 py-4">
+              <p className="flex items-center gap-2 text-[13px] text-gray-500">
+                {warn && <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />}
+                {label}
+              </p>
+              <p className={clsx("mt-1.5 text-[28px] font-semibold leading-none tracking-[-0.02em]", warn ? "text-amber-800" : "text-gray-900")}>{value}</p>
+              <p className="mt-2 text-xs text-gray-400">{note}</p>
+            </div>
           );
           return href ? (
-            <Link key={label} href={href}>
+            <Link key={label} href={href} className="border-gray-200 transition hover:bg-gray-50">
               {body}
             </Link>
           ) : (
-            <div key={label}>{body}</div>
+            <div key={label} className="border-gray-200">
+              {body}
+            </div>
           );
         })}
-      </div>
+      </Card>
 
       {(data.draftEntries > 0 || data.openTakes > 0) && can("MANAGER") && (
-        <div className="mb-6 flex flex-wrap gap-3">
+        <div className="-mt-4 mb-8 flex flex-wrap gap-x-6 gap-y-2 text-sm">
           {data.draftEntries > 0 && (
-            <Link href="/stock-in" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800">
-              {data.draftEntries} delivery draft{data.draftEntries > 1 ? "s" : ""} waiting to be added to stock →
+            <Link href="/stock-in" className="inline-flex items-center gap-2 font-medium text-amber-800 hover:underline">
+              <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+              {data.draftEntries} delivery draft{data.draftEntries > 1 ? "s" : ""} waiting to be added to stock
             </Link>
           )}
           {data.openTakes > 0 && (
-            <Link href="/stock-take" className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-800">
-              {data.openTakes} stock take{data.openTakes > 1 ? "s" : ""} in progress →
+            <Link href="/stock-take" className="inline-flex items-center gap-2 font-medium text-sky-800 hover:underline">
+              <span className="size-1.5 rounded-full bg-sky-600" aria-hidden />
+              {data.openTakes} stock take{data.openTakes > 1 ? "s" : ""} in progress
             </Link>
           )}
         </div>
@@ -106,8 +137,8 @@ export default function DashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="p-5 lg:col-span-2">
-          <h2 className="font-semibold">Stock used per day (cost)</h2>
-          <p className="mb-4 text-sm text-gray-500">Last 30 days</p>
+          <h2 className="text-[15px] font-semibold">Stock used per day</h2>
+          <p className="mb-4 text-[13px] text-gray-500">Cost of stock taken out, last 30 days</p>
           <BarChart
             label="Cost of stock taken out per day, last 30 days"
             data={days.map((d) => ({
@@ -121,7 +152,7 @@ export default function DashboardPage() {
 
         <Card className="p-5">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-semibold">Low stock</h2>
+            <h2 className="text-[15px] font-semibold">Running low</h2>
             <Link href="/items?status=low" className="text-sm font-medium text-brand-700 hover:underline">
               View all
             </Link>
@@ -135,7 +166,8 @@ export default function DashboardPage() {
                   <Link href={`/items/${i.id}`} className="flex items-center justify-between py-2.5 hover:text-brand-700">
                     <span className="truncate pr-2 text-sm font-medium">{i.name}</span>
                     <span className={`shrink-0 text-sm tabular-nums ${num(i.quantity) <= 0 ? "font-semibold text-red-600" : "text-amber-700"}`}>
-                      {qty(i.quantity)} / {qty(i.reorderLevel)} {i.unit}
+                      {qty(i.quantity)}
+                      <span className="text-gray-400"> / {qty(i.reorderLevel)}</span> <span className="font-sans text-gray-500">{i.unit}</span>
                     </span>
                   </Link>
                 </li>
@@ -147,7 +179,7 @@ export default function DashboardPage() {
 
       <Card className="mt-6 p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-semibold">Recent activity</h2>
+          <h2 className="text-[15px] font-semibold">Recent activity</h2>
           {can("MANAGER") && (
             <Link href="/movements" className="text-sm font-medium text-brand-700 hover:underline">
               All movements
@@ -161,19 +193,22 @@ export default function DashboardPage() {
             {data.recent.map((m) => (
               <li key={m.id} className="flex items-center gap-3 py-2.5 text-sm">
                 {num(m.quantity) >= 0 ? (
-                  <ArrowDownToLine className="size-4 shrink-0 text-brand-600" />
+                  <ArrowDownToLine className="size-4 shrink-0 text-brand-600" strokeWidth={1.75} />
                 ) : (
-                  <ArrowUpFromLine className="size-4 shrink-0 text-amber-600" />
+                  <ArrowUpFromLine className="size-4 shrink-0 text-amber-600" strokeWidth={1.75} />
                 )}
                 <span className="min-w-0 flex-1 truncate">
-                  <span className="font-medium">{m.item?.name}</span>{" "}
-                  <span className="text-gray-500">
-                    {num(m.quantity) > 0 ? "+" : ""}
-                    {qty(m.quantity)} {m.item?.unit} · {m.user?.name ?? "system"}
-                  </span>
+                  <span className="font-medium">{m.item?.name}</span>
+                  <span className="text-gray-500"> · {m.user?.name ?? "system"}</span>
                 </span>
-                <Badge color={m.type === "IN" ? "green" : m.type === "OUT" ? "amber" : "blue"}>{movementLabel[m.type]}</Badge>
-                <span className="hidden shrink-0 text-xs text-gray-400 sm:block">{dateTime(m.createdAt)}</span>
+                <span className={clsx("w-24 shrink-0 text-right tabular-nums", num(m.quantity) >= 0 ? "text-brand-700" : "text-gray-900")}>
+                  {num(m.quantity) > 0 ? "+" : ""}
+                  {qty(m.quantity)} <span className="font-sans text-gray-400">{m.item?.unit}</span>
+                </span>
+                <span className="hidden w-28 shrink-0 md:block">
+                  <Badge color={m.type === "IN" ? "green" : m.type === "OUT" ? "amber" : "blue"}>{movementLabel[m.type]}</Badge>
+                </span>
+                <span className="hidden w-36 shrink-0 text-right text-xs text-gray-400 sm:block">{dateTime(m.createdAt)}</span>
               </li>
             ))}
           </ul>

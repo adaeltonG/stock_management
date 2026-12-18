@@ -14,8 +14,8 @@ import clsx from "clsx";
 // Validated categorical order (identity), plus a neutral for "Other".
 export const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
 export const OTHER = "#a3a3a3";
-export const BRAND = "#16a34a";
-export const BRAND_DARK = "#166534";
+export const BRAND = "#2f7a45";
+export const BRAND_DARK = "#1d4e2d";
 export const BLUE = "#257de0";
 
 const INK = "#191919";
@@ -63,11 +63,11 @@ export function ChartCard({
   action?: ReactNode;
 }) {
   return (
-    <section className={clsx("break-inside-avoid rounded-2xl border border-gray-200 bg-white p-5 shadow-sm", className)}>
+    <section className={clsx("break-inside-avoid rounded-lg border border-gray-200 bg-white p-5", className)}>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h3 className="font-semibold text-gray-900">{title}</h3>
-          {subtitle && <p className="mt-0.5 text-sm text-gray-500">{subtitle}</p>}
+          <h3 className="text-[15px] font-semibold text-gray-900">{title}</h3>
+          {subtitle && <p className="mt-0.5 text-[13px] text-gray-500">{subtitle}</p>}
         </div>
         {action}
       </div>
@@ -78,15 +78,15 @@ export function ChartCard({
 
 /* ---------------------------------------------------------------- Stat tile */
 
-export function StatTile({ label, value, hint, icon, tone = "default" }: { label: string; value: string; hint?: ReactNode; icon?: ReactNode; tone?: "default" | "warn" }) {
+export function StatTile({ label, value, hint, tone = "default" }: { label: string; value: string; hint?: ReactNode; icon?: ReactNode; tone?: "default" | "warn" }) {
   return (
-    <div className="break-inside-avoid rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between text-sm font-medium text-gray-500">
+    <div className="break-inside-avoid rounded-lg border border-gray-200 bg-white px-5 py-4">
+      <p className="flex items-center gap-2 text-[13px] text-gray-500">
+        {tone === "warn" && <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />}
         {label}
-        {icon && <span className={tone === "warn" ? "text-amber-500" : "text-brand-600"}>{icon}</span>}
-      </div>
-      <p className="mt-2 text-2xl font-semibold text-gray-900">{value}</p>
-      {hint && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
+      </p>
+      <p className={clsx("mt-1.5 text-[26px] font-semibold leading-none tracking-[-0.02em]", tone === "warn" ? "text-amber-800" : "text-gray-900")}>{value}</p>
+      {hint && <p className="mt-2 text-xs text-gray-400">{hint}</p>}
     </div>
   );
 }

@@ -49,14 +49,14 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
     <div>
       {/* One filter row for every chart below */}
       <div className="no-print mb-6 flex flex-wrap items-center gap-3">
-        <div className="inline-flex rounded-xl bg-white p-1 shadow-sm ring-1 ring-gray-200" role="group" aria-label="Period">
+        <div className="inline-flex rounded-md bg-white p-1 ring-1 ring-gray-300" role="group" aria-label="Period">
           {PERIODS.map((p) => (
             <button
               key={p.months}
               onClick={() => setMonths(p.months)}
               className={clsx(
-                "h-9 rounded-lg px-4 text-sm font-semibold transition",
-                months === p.months ? "bg-brand-700 text-white shadow-sm" : "text-gray-600 hover:bg-gray-50",
+                "h-9 rounded px-4 text-sm font-medium transition",
+                months === p.months ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-100",
               )}
             >
               {p.label}

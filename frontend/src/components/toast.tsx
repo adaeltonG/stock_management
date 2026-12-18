@@ -22,10 +22,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={t.id}
             role="status"
             className={`pointer-events-auto flex max-w-lg items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg ${
-              t.kind === "error" ? "bg-red-600" : "bg-brand-800"
+              t.kind === "error" ? "bg-red-600" : "bg-gray-900"
             }`}
           >
-            {t.kind === "error" ? <AlertTriangle className="size-5 shrink-0" /> : <CheckCircle2 className="size-5 shrink-0" />}
+            {t.kind === "error" ? <AlertTriangle className="size-5 shrink-0" /> : <CheckCircle2 className="size-5 shrink-0 text-brand-300" />}
             <span>{t.message}</span>
             <button
               aria-label="Dismiss"
