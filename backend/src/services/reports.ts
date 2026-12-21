@@ -23,6 +23,7 @@ export interface Report {
 }
 
 export interface ReportParams {
+  building: { id: string; name: string };
   from?: Date;
   to?: Date;
   categoryId?: string;
@@ -60,7 +61,7 @@ function defaultRange(p: ReportParams): ReportParams {
 }
 
 async function filterLabel(p: ReportParams) {
-  const parts: string[] = [];
+  const parts: string[] = [p.building.name];
   if (p.categoryId) {
     const c = await prisma.category.findUnique({ where: { id: p.categoryId } });
     parts.push(`Category: ${c?.name ?? "?"}`);
@@ -84,11 +85,12 @@ export const REPORTS: ReportDefinition[] = [
     description: "Current quantity and value of every item.",
     params: ["category", "supplier"],
     async build(p) {
-      const items = await prisma.item.findMany({
-        where: { active: true, ...itemFilter(p) },
-        include: { category: true, supplier: true },
-        orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
+      const stocks = await prisma.itemStock.findMany({
+        where: { buildingId: p.building.id, item: { active: true, ...itemFilter(p) } },
+        include: { item: { include: { category: true, supplier: true } } },
+        orderBy: [{ item: { category: { name: "asc" } } }, { item: { name: "asc" } }],
       });
+      const items = stocks.map((st) => ({ ...st.item, quantity: st.quantity, reorderLevel: st.reorderLevel }));
       const rows = items.map((i) => ({
         sku: i.sku,
         name: i.name,
@@ -103,7 +105,7 @@ export const REPORTS: ReportDefinition[] = [
       return {
         key: this.key,
         title: this.title,
-        subtitle: `As at ${new Date().toISOString().slice(0, 16).replace("T", " ")}${filters ? ` · ${filters}` : ""}`,
+        subtitle: `${filters} · As at ${new Date().toISOString().slice(0, 16).replace("T", " ")}`,
         landscape: true,
         columns: [
           { key: "sku", label: "SKU", width: 1.2 },
@@ -129,16 +131,17 @@ export const REPORTS: ReportDefinition[] = [
     description: "Items at or below their reorder level.",
     params: ["category", "supplier"],
     async build(p) {
-      const items = await prisma.item.findMany({
+      const stocks = await prisma.itemStock.findMany({
         where: {
-          active: true,
+          buildingId: p.building.id,
           reorderLevel: { gt: 0 },
-          quantity: { lte: prisma.item.fields.reorderLevel },
-          ...itemFilter(p),
+          quantity: { lte: prisma.itemStock.fields.reorderLevel },
+          item: { active: true, ...itemFilter(p) },
         },
-        include: { supplier: true, category: true },
-        orderBy: [{ supplier: { name: "asc" } }, { name: "asc" }],
+        include: { item: { include: { supplier: true, category: true } } },
+        orderBy: [{ item: { supplier: { name: "asc" } } }, { item: { name: "asc" } }],
       });
+      const items = stocks.map((st) => ({ ...st.item, quantity: st.quantity, reorderLevel: st.reorderLevel }));
       const rows = items.map((i) => ({
         sku: i.sku,
         name: i.name,
@@ -153,7 +156,7 @@ export const REPORTS: ReportDefinition[] = [
       return {
         key: this.key,
         title: this.title,
-        subtitle: `As at ${new Date().toISOString().slice(0, 10)}${filters ? ` · ${filters}` : ""}`,
+        subtitle: `${filters} · As at ${new Date().toISOString().slice(0, 10)}`,
         columns: [
           { key: "sku", label: "SKU", width: 1.2 },
           { key: "name", label: "Item", width: 3 },
@@ -176,6 +179,7 @@ export const REPORTS: ReportDefinition[] = [
     async build(raw) {
       const p = defaultRange(raw);
       const where: Prisma.StockMovementWhereInput = {
+        buildingId: p.building.id,
         createdAt: { gte: p.from, lte: p.to },
         ...(p.type ? { type: p.type as Prisma.StockMovementWhereInput["type"] } : {}),
         ...(p.categoryId ? { item: { categoryId: p.categoryId } } : {}),
@@ -202,7 +206,7 @@ export const REPORTS: ReportDefinition[] = [
       return {
         key: this.key,
         title: this.title,
-        subtitle: rangeLabel(p) + (p.type ? ` · ${p.type}` : ""),
+        subtitle: `${p.building.name} · ${rangeLabel(p)}` + (p.type ? ` · ${p.type}` : ""),
         landscape: true,
         columns: [
           { key: "date", label: "Date", format: "datetime", width: 1.4 },
@@ -234,7 +238,7 @@ export const REPORTS: ReportDefinition[] = [
       const p = defaultRange(raw);
       const grouped = await prisma.stockMovement.groupBy({
         by: ["itemId"],
-        where: { type: "OUT", createdAt: { gte: p.from, lte: p.to }, item: itemFilter(p) },
+        where: { buildingId: p.building.id, type: "OUT", createdAt: { gte: p.from, lte: p.to }, item: itemFilter(p) },
         _sum: { quantity: true },
         _count: { _all: true },
       });
@@ -263,7 +267,7 @@ export const REPORTS: ReportDefinition[] = [
       return {
         key: this.key,
         title: this.title,
-        subtitle: rangeLabel(p),
+        subtitle: `${p.building.name} · ${rangeLabel(p)}`,
         columns: [
           { key: "sku", label: "SKU", width: 1.1 },
           { key: "name", label: "Item", width: 2.8 },
@@ -291,6 +295,7 @@ export const REPORTS: ReportDefinition[] = [
       const p = defaultRange(raw);
       const entries = await prisma.stockEntry.findMany({
         where: {
+          buildingId: p.building.id,
           status: "POSTED",
           postedAt: { gte: p.from, lte: p.to },
           ...(p.supplierId ? { supplierId: p.supplierId } : {}),
@@ -310,7 +315,7 @@ export const REPORTS: ReportDefinition[] = [
       return {
         key: this.key,
         title: this.title,
-        subtitle: rangeLabel(p) + ((await filterLabel(p)) ? ` · ${await filterLabel(p)}` : ""),
+        subtitle: `${await filterLabel(p)} · ${rangeLabel(p)}`,
         columns: [
           { key: "date", label: "Date", format: "date" },
           { key: "supplier", label: "Supplier", width: 2.2 },
@@ -342,7 +347,7 @@ export const REPORTS: ReportDefinition[] = [
           completedBy: true,
         },
       });
-      if (!take) throw notFound("Stock take");
+      if (!take || take.buildingId !== p.building.id) throw notFound("Stock take");
       const rows = take.lines.map((l) => {
         const expected = n(l.expectedQty);
         const counted = l.countedQty === null ? null : n(l.countedQty);
@@ -362,7 +367,7 @@ export const REPORTS: ReportDefinition[] = [
       return {
         key: this.key,
         title: `${this.title}: ${take.name}`,
-        subtitle: `Started ${fmtDate(take.createdAt)} · ${status}`,
+        subtitle: `${p.building.name} · Started ${fmtDate(take.createdAt)} · ${status}`,
         columns: [
           { key: "sku", label: "SKU", width: 1.1 },
           { key: "name", label: "Item", width: 3 },

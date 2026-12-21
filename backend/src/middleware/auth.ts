@@ -9,6 +9,8 @@ export interface AuthUser {
   name: string;
   email: string;
   role: Role;
+  /** Building the user is limited to; null = all buildings. */
+  buildingId: string | null;
 }
 
 declare global {
@@ -34,12 +36,12 @@ export function setAuthCookie(res: Response, token: string) {
     sameSite: "lax",
     secure: config.cookieSecure,
     maxAge: 1000 * 60 * 60 * 12,
-    path: "/",
+    path: config.cookiePath,
   });
 }
 
 export function clearAuthCookie(res: Response) {
-  res.clearCookie(AUTH_COOKIE, { path: "/" });
+  res.clearCookie(AUTH_COOKIE, { path: config.cookiePath });
 }
 
 function readToken(req: Request): string | undefined {
@@ -61,10 +63,10 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   }
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, name: true, email: true, role: true, active: true },
+    select: { id: true, name: true, email: true, role: true, active: true, buildingId: true },
   });
   if (!user || !user.active) return next(new HttpError(401, "Account is disabled"));
-  req.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+  req.user = { id: user.id, name: user.name, email: user.email, role: user.role, buildingId: user.buildingId };
   next();
 }
 

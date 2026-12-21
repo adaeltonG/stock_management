@@ -14,6 +14,8 @@ const select = {
   email: true,
   role: true,
   active: true,
+  buildingId: true,
+  building: { select: { id: true, name: true } },
   lastLoginAt: true,
   createdAt: true,
 } as const;
@@ -29,6 +31,8 @@ const createSchema = z.object({
   name: z.string().trim().min(1, "Name is required"),
   email: z.string().trim().toLowerCase().email(),
   role: roleEnum,
+  // Empty = can switch between all buildings.
+  buildingId: z.string().trim().nullish().transform((v) => v || null),
   password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
@@ -39,6 +43,7 @@ usersRouter.post("/", async (req, res) => {
       name: data.name,
       email: data.email,
       role: data.role,
+      buildingId: data.buildingId,
       passwordHash: await bcrypt.hash(data.password, 12),
     },
     select,
@@ -51,6 +56,7 @@ const updateSchema = z.object({
   email: z.string().trim().toLowerCase().email().optional(),
   role: roleEnum.optional(),
   active: z.boolean().optional(),
+  buildingId: z.string().trim().nullish().transform((v) => (v === undefined ? undefined : v || null)),
   password: z.string().min(8, "Password must be at least 8 characters").optional(),
 });
 

@@ -4,7 +4,8 @@ import { useState } from "react";
 import useSWR from "swr";
 import clsx from "clsx";
 import { BarChart3, Download, FileDown, FileText, LineChart, Play } from "lucide-react";
-import { errorMessage, qs } from "@/lib/api";
+import { errorMessage, qs, withBuilding } from "@/lib/api";
+import { withBase } from "@/lib/base";
 import { isoDate, money, qty } from "@/lib/format";
 import type { Category, StockTake, Supplier } from "@/lib/types";
 import { Button, Card, Field, Input, Loading, PageHeader, Select, Table } from "@/components/ui";
@@ -176,12 +177,12 @@ function DetailedReports() {
                     <Button variant="ghost" onClick={() => run()} loading={busy} aria-label="Refresh report">
                       <Play className="size-4" />
                     </Button>
-                    <a href={`/api/reports/${key}${query()}${sep}format=csv`}>
+                    <a href={withBuilding(withBase(`/api/reports/${key}${query()}${sep}format=csv`))}>
                       <Button variant="outline">
                         <Download className="size-4" /> CSV
                       </Button>
                     </a>
-                    <a href={`/api/reports/${key}${query()}${sep}format=pdf`}>
+                    <a href={withBuilding(withBase(`/api/reports/${key}${query()}${sep}format=pdf`))}>
                       <Button>
                         <FileDown className="size-4" /> PDF
                       </Button>
@@ -292,7 +293,7 @@ export default function ReportsPage() {
         <InsightsView
           onOpenReport={(key) => {
             // DetailedReports reads the report key from the URL when it mounts.
-            window.history.replaceState(null, "", `/reports?report=${key}`);
+            window.history.replaceState(null, "", withBase(`/reports?report=${key}`));
             setTab("detailed");
           }}
         />

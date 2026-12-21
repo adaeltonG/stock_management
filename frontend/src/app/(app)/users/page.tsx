@@ -9,6 +9,7 @@ import { dateTime } from "@/lib/format";
 import type { Role, User } from "@/lib/types";
 import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Select, Table } from "@/components/ui";
 import { RequireRole } from "@/components/Shell";
+import { useBuilding } from "@/lib/building";
 import { useToast } from "@/components/toast";
 
 const ROLE_INFO: Record<Role, string> = {
@@ -42,6 +43,7 @@ export default function UsersPage() {
               <tr>
                 <th>Name</th>
                 <th>Role</th>
+                <th className="hidden sm:table-cell">Building</th>
                 <th className="hidden md:table-cell">Last sign in</th>
                 <th>Status</th>
                 <th />
@@ -59,6 +61,7 @@ export default function UsersPage() {
                   <td>
                     <Badge color={u.role === "ADMIN" ? "green" : u.role === "MANAGER" ? "blue" : "gray"}>{u.role.toLowerCase()}</Badge>
                   </td>
+                  <td className="hidden text-gray-600 sm:table-cell">{u.building?.name ?? "All buildings"}</td>
                   <td className="hidden text-gray-600 md:table-cell">{u.lastLoginAt ? dateTime(u.lastLoginAt) : "Never"}</td>
                   <td>{u.active ? <Badge color="green">Active</Badge> : <Badge>Disabled</Badge>}</td>
                   <td className="text-right">
@@ -90,6 +93,8 @@ function UserModal({ user, open, isSelf, onClose, onSaved }: { user: User | null
   const [email, setEmail] = useState(user?.email ?? "");
   const [role, setRole] = useState<Role>(user?.role ?? "STAFF");
   const [active, setActive] = useState(user?.active ?? true);
+  const [buildingId, setBuildingId] = useState(user?.buildingId ?? "");
+  const { buildings } = useBuilding();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -98,10 +103,10 @@ function UserModal({ user, open, isSelf, onClose, onSaved }: { user: User | null
     setBusy(true);
     try {
       if (user) {
-        await api(`/users/${user.id}`, { method: "PATCH", body: { name, email, role, active, ...(password ? { password } : {}) } });
+        await api(`/users/${user.id}`, { method: "PATCH", body: { name, email, role, active, buildingId, ...(password ? { password } : {}) } });
         toast("User updated");
       } else {
-        await api("/users", { body: { name, email, role, password } });
+        await api("/users", { body: { name, email, role, buildingId, password } });
         toast("User added");
       }
       onSaved();
@@ -141,6 +146,19 @@ function UserModal({ user, open, isSelf, onClose, onSaved }: { user: User | null
             <option value="STAFF">Staff</option>
             <option value="MANAGER">Manager</option>
             <option value="ADMIN">Admin</option>
+          </Select>
+        </Field>
+        <Field
+          label="Building"
+          hint={buildingId ? "Only sees and works in this building." : "Can switch between all buildings with the switcher at the top."}
+        >
+          <Select value={buildingId} disabled={isSelf} onChange={(e) => setBuildingId(e.target.value)}>
+            <option value="">All buildings</option>
+            {buildings.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
           </Select>
         </Field>
         <Field label={user ? "New password (leave blank to keep)" : "Password"} hint="At least 8 characters">

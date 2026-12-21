@@ -5,12 +5,14 @@ import { round2, round3 } from "../lib/stock.js";
  * Data for the visual analytics on the Reports page.
  * Money values are cost values: quantity x unit cost recorded on each movement.
  */
-export async function buildAnalytics({ months, categoryId }: { months: number; categoryId?: string }) {
+export async function buildAnalytics({ months, categoryId, buildingId }: { months: number; categoryId?: string; buildingId: string }) {
   const now = new Date();
   // Start of the first month in the window (UTC, matching how timestamps are stored).
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1));
   const catSql = categoryId ? Prisma.sql`AND i."categoryId" = ${categoryId}` : Prisma.empty;
   const itemWhere: Prisma.ItemWhereInput = { active: true, ...(categoryId ? { categoryId } : {}) };
+  // Movements and stock of this building only.
+  const mb = Prisma.sql`AND m."buildingId" = ${buildingId}`;
 
   const [monthlyRows, categoryUsage, stockByCategory, topItems, weekdayRows, slowRows, stockValueRow, lowStockCount] =
     await Promise.all([
@@ -21,7 +23,7 @@ export async function buildAnalytics({ months, categoryId }: { months: number; c
                COALESCE(SUM(CASE WHEN m."type" = 'IN' THEN m."quantity" * COALESCE(m."unitCost", i."costPrice") END), 0)::text AS received,
                COALESCE(SUM(CASE WHEN m."type" = 'OUT' THEN -m."quantity" END), 0)::text AS "usedQty"
         FROM "StockMovement" m JOIN "Item" i ON i."id" = m."itemId"
-        WHERE m."createdAt" >= ${start} ${catSql}
+        WHERE m."createdAt" >= ${start} ${catSql} ${mb}
         GROUP BY 1 ORDER BY 1`,
 
       // Usage cost by category
@@ -31,14 +33,16 @@ export async function buildAnalytics({ months, categoryId }: { months: number; c
         FROM "StockMovement" m
         JOIN "Item" i ON i."id" = m."itemId"
         LEFT JOIN "Category" c ON c."id" = i."categoryId"
-        WHERE m."type" = 'OUT' AND m."createdAt" >= ${start} ${catSql}
+        WHERE m."type" = 'OUT' AND m."createdAt" >= ${start} ${catSql} ${mb}
         GROUP BY c."name"`,
 
       // Current stock value by category
       prisma.$queryRaw<{ name: string | null; value: string }[]>`
-        SELECT c."name" AS name, SUM(i."quantity" * i."costPrice")::text AS value
-        FROM "Item" i LEFT JOIN "Category" c ON c."id" = i."categoryId"
-        WHERE i."active" = true AND i."quantity" > 0 ${catSql}
+        SELECT c."name" AS name, SUM(s."quantity" * i."costPrice")::text AS value
+        FROM "ItemStock" s
+        JOIN "Item" i ON i."id" = s."itemId"
+        LEFT JOIN "Category" c ON c."id" = i."categoryId"
+        WHERE s."buildingId" = ${buildingId} AND i."active" = true AND s."quantity" > 0 ${catSql}
         GROUP BY c."name"`,
 
       // Most consumed items (by cost)
@@ -48,7 +52,7 @@ export async function buildAnalytics({ months, categoryId }: { months: number; c
                SUM(-m."quantity" * COALESCE(m."unitCost", i."costPrice"))::text AS cost,
                COUNT(*) AS times
         FROM "StockMovement" m JOIN "Item" i ON i."id" = m."itemId"
-        WHERE m."type" = 'OUT' AND m."createdAt" >= ${start} ${catSql}
+        WHERE m."type" = 'OUT' AND m."createdAt" >= ${start} ${catSql} ${mb}
         GROUP BY i."id", i."name", i."unit"
         ORDER BY SUM(-m."quantity" * COALESCE(m."unitCost", i."costPrice")) DESC
         LIMIT 10`,
@@ -58,28 +62,31 @@ export async function buildAnalytics({ months, categoryId }: { months: number; c
         SELECT EXTRACT(DOW FROM m."createdAt")::int AS dow,
                SUM(-m."quantity" * COALESCE(m."unitCost", i."costPrice"))::text AS value
         FROM "StockMovement" m JOIN "Item" i ON i."id" = m."itemId"
-        WHERE m."type" = 'OUT' AND m."createdAt" >= ${start} ${catSql}
+        WHERE m."type" = 'OUT' AND m."createdAt" >= ${start} ${catSql} ${mb}
         GROUP BY 1`,
 
       // Items holding stock that nobody used in the period
       prisma.$queryRaw<{ id: string; name: string; unit: string; quantity: string; value: string; lastUsed: Date | null }[]>`
-        SELECT i."id", i."name", i."unit", i."quantity"::text AS quantity,
-               (i."quantity" * i."costPrice")::text AS value,
-               (SELECT MAX(m2."createdAt") FROM "StockMovement" m2 WHERE m2."itemId" = i."id" AND m2."type" = 'OUT') AS "lastUsed"
-        FROM "Item" i
-        WHERE i."active" = true AND i."quantity" > 0 ${catSql}
+        SELECT i."id", i."name", i."unit", s."quantity"::text AS quantity,
+               (s."quantity" * i."costPrice")::text AS value,
+               (SELECT MAX(m2."createdAt") FROM "StockMovement" m2
+                WHERE m2."itemId" = i."id" AND m2."buildingId" = s."buildingId" AND m2."type" = 'OUT') AS "lastUsed"
+        FROM "ItemStock" s JOIN "Item" i ON i."id" = s."itemId"
+        WHERE s."buildingId" = ${buildingId} AND i."active" = true AND s."quantity" > 0 ${catSql}
           AND NOT EXISTS (
             SELECT 1 FROM "StockMovement" m
-            WHERE m."itemId" = i."id" AND m."type" = 'OUT' AND m."createdAt" >= ${start}
+            WHERE m."itemId" = i."id" AND m."buildingId" = s."buildingId" AND m."type" = 'OUT' AND m."createdAt" >= ${start}
           )
-        ORDER BY i."quantity" * i."costPrice" DESC
+        ORDER BY s."quantity" * i."costPrice" DESC
         LIMIT 10`,
 
       prisma.$queryRaw<{ value: string | null }[]>`
-        SELECT SUM(i."quantity" * i."costPrice")::text AS value FROM "Item" i WHERE i."active" = true ${catSql}`,
+        SELECT SUM(s."quantity" * i."costPrice")::text AS value
+        FROM "ItemStock" s JOIN "Item" i ON i."id" = s."itemId"
+        WHERE s."buildingId" = ${buildingId} AND i."active" = true ${catSql}`,
 
-      prisma.item.count({
-        where: { ...itemWhere, reorderLevel: { gt: 0 }, quantity: { lte: prisma.item.fields.reorderLevel } },
+      prisma.itemStock.count({
+        where: { buildingId, item: itemWhere, reorderLevel: { gt: 0 }, quantity: { lte: prisma.itemStock.fields.reorderLevel } },
       }),
     ]);
 

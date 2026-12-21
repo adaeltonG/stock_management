@@ -12,6 +12,7 @@ barcode scanning, iPad-friendly stock takes, users and roles, and reports on scr
 
 ## Features
 
+- **Two buildings (The Tower, AI Center)**: one shared item catalogue; stock, reorder levels, deliveries, stock takes, movements and reports are kept per building. Switch with the toggle at the top. A user can be tied to one building (they only see that one) or left on "All buildings". When upgrading an existing install, all existing stock and history is assigned to The Tower and AI Center starts at zero.
 - **Login & users**: three roles.
   - **Admin**: everything, including managing users.
   - **Manager**: items, deliveries, stock takes, reports, settings.
@@ -77,6 +78,26 @@ Browsers only allow the camera on HTTPS. Choose one:
    *Settings → General → About → Certificate Trust Settings*.
 
 Handheld USB/Bluetooth scanners work without HTTPS. They type the code like a keyboard.
+
+### Under a path of an existing site (nginx)
+
+If the server already runs nginx, skip Caddy and serve the app at e.g. `https://example.com/stock`:
+
+1. In `.env`, also set:
+
+   ```bash
+   COMPOSE_PROJECT_NAME=stock
+   COMPOSE_FILE=docker-compose.yml:docker-compose.server.yml
+   BASE_PATH=/stock
+   FRONTEND_PORT=3500
+   BACKEND_PORT=4500
+   ```
+
+2. `docker compose up -d --build`. The app now listens on localhost only.
+3. Copy `deploy/nginx-stock.conf` to `/etc/nginx/snippets/stock.conf`, add `include /etc/nginx/snippets/stock.conf;`
+   inside the site's `server` block, then `nginx -t && systemctl reload nginx`.
+
+`BASE_PATH` is built into the web app, so rebuild after changing it. The site must be on HTTPS.
 
 ### Updating
 
@@ -157,5 +178,7 @@ frontend/
   src/app/(app)/            pages (dashboard, items, take, stock-in, stock-take, movements, reports, users, settings)
   src/components/           UI kit, barcode scanner, number pad, item picker...
 docker-compose.yml          production stack
+docker-compose.server.yml   override for running behind an existing nginx, under a path
+deploy/nginx-stock.conf     nginx locations for that setup
 Caddyfile                   HTTPS reverse proxy
 ```

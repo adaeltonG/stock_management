@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Link2, Upload } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
+import { withBase } from "@/lib/base";
 import { Badge, Button, Card, Field, Input, PageHeader, Select, Table } from "@/components/ui";
 import { RequireRole } from "@/components/Shell";
 import { useToast } from "@/components/toast";
@@ -86,7 +87,7 @@ export default function ImportPage() {
         title="Import items"
         subtitle="Add or update many items at once from Excel, CSV or Google Sheets."
         actions={
-          <a href="/api/imports/template">
+          <a href={withBase("/api/imports/template")}>
             <Button variant="outline">
               <Download className="size-4" /> Download template
             </Button>

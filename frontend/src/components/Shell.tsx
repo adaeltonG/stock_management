@@ -23,6 +23,8 @@ import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { Spinner } from "./ui";
 import { Mark } from "./Mark";
+import { BuildingSwitcher } from "./BuildingSwitcher";
+import { BuildingProvider, BuildingScope } from "@/lib/building";
 
 type NavItem = { href: string; label: string; icon: typeof Package; min: Role };
 
@@ -148,45 +150,62 @@ export function Shell({ children }: { children: ReactNode }) {
     </div>
   );
 
-  return (
-    <div className="min-h-screen lg:pl-64 print:pl-0">
-      {/* Desktop / iPad landscape sidebar */}
-      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-gray-200 bg-[#efece4] lg:flex">
-        {brand}
-        {nav}
-        {userBox}
-      </aside>
-
-      {/* Mobile / iPad portrait top bar */}
-      <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-gray-200 bg-[#efece4]/95 px-4 py-2.5 backdrop-blur lg:hidden">
-        <div className="flex items-center gap-2">
-          <Mark className="size-6" />
-          <span className="font-semibold tracking-[-0.02em] text-gray-900">
-            Stock <span className="font-normal text-gray-500">Manager</span>
-          </span>
-        </div>
-        <button onClick={() => setOpen(true)} className="rounded-md p-2 text-gray-700 hover:bg-gray-200/60" aria-label="Open menu">
-          <Menu className="size-6" />
-        </button>
-      </header>
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-gray-950/35" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-[#efece4] shadow-2xl">
-            <div className="flex items-center justify-between pr-3">
-              {brand}
-              <button onClick={() => setOpen(false)} className="rounded-md p-2 text-gray-700 hover:bg-gray-200/60" aria-label="Close menu">
-                <X className="size-6" />
-              </button>
-            </div>
-            {nav}
-            {userBox}
-          </aside>
-        </div>
-      )}
-
-      <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:px-10 lg:py-9 print:max-w-none print:p-0">{children}</main>
+  const spinner = (
+    <div className="flex min-h-screen items-center justify-center">
+      <Spinner className="size-8" />
     </div>
+  );
+
+  return (
+    <BuildingProvider fallback={spinner}>
+      <div className="min-h-screen lg:pl-64 print:pl-0">
+        {/* Desktop / iPad landscape sidebar */}
+        <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-gray-200 bg-[#efece4] lg:flex">
+          {brand}
+          {nav}
+          {userBox}
+        </aside>
+
+        {/* Mobile / iPad portrait top bar */}
+        <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-gray-200 bg-[#efece4]/95 px-4 py-2.5 backdrop-blur lg:hidden">
+          <div className="flex items-center gap-2">
+            <Mark className="size-6" />
+            <span className="hidden font-semibold tracking-[-0.02em] text-gray-900 sm:inline">
+              Stock <span className="font-normal text-gray-500">Manager</span>
+            </span>
+          </div>
+          <BuildingSwitcher compact />
+          <button onClick={() => setOpen(true)} className="rounded-md p-2 text-gray-700 hover:bg-gray-200/60" aria-label="Open menu">
+            <Menu className="size-6" />
+          </button>
+        </header>
+        {open && (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <div className="absolute inset-0 bg-gray-950/35" onClick={() => setOpen(false)} />
+            <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-[#efece4] shadow-2xl">
+              <div className="flex items-center justify-between pr-3">
+                {brand}
+                <button onClick={() => setOpen(false)} className="rounded-md p-2 text-gray-700 hover:bg-gray-200/60" aria-label="Close menu">
+                  <X className="size-6" />
+                </button>
+              </div>
+              {nav}
+              {userBox}
+            </aside>
+          </div>
+        )}
+
+
+        {/* Desktop: building switcher, centred above every page */}
+        <div className="no-print sticky top-0 z-20 hidden h-14 items-center justify-center border-b border-gray-200 bg-(--paper)/90 backdrop-blur lg:flex">
+          <BuildingSwitcher />
+        </div>
+
+        <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:px-10 lg:py-9 print:max-w-none print:p-0">
+          <BuildingScope>{children}</BuildingScope>
+        </main>
+      </div>
+    </BuildingProvider>
   );
 }
 

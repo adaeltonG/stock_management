@@ -1,3 +1,6 @@
+import { currentPath, withBase } from "./base";
+import { storedBuildingId } from "./building";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -14,18 +17,20 @@ type Options = {
 };
 
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
-  const init: RequestInit = { method: opts.method ?? (opts.body || opts.form ? "POST" : "GET"), credentials: "include" };
+  const headers: Record<string, string> = {};
+  const building = storedBuildingId();
+  if (building) headers["X-Building"] = building;
+  const init: RequestInit = { method: opts.method ?? (opts.body || opts.form ? "POST" : "GET"), credentials: "include", headers };
   if (opts.form) init.body = opts.form;
   else if (opts.body !== undefined) {
     init.body = JSON.stringify(opts.body);
-    init.headers = { "Content-Type": "application/json" };
+    headers["Content-Type"] = "application/json";
   }
-  const res = await fetch(`/api${path}`, init);
+  const res = await fetch(withBase(`/api${path}`), init);
   if (res.status === 401 && !path.startsWith("/auth/")) {
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+    if (typeof window !== "undefined" && currentPath() !== "/login") {
       // Session expired: full reload to the login page.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+      window.location.href = withBase(`/login?next=${encodeURIComponent(currentPath())}`);
     }
   }
   const text = await res.text();
@@ -43,6 +48,13 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
 }
 
 export const fetcher = <T,>(path: string) => api<T>(path);
+
+/** For plain links (downloads, images) that can't send the header: add ?building=. */
+export function withBuilding(url: string) {
+  const id = storedBuildingId();
+  if (!id) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}building=${encodeURIComponent(id)}`;
+}
 
 /** Build a query string, skipping empty values. */
 export function qs(params: Record<string, string | number | boolean | undefined | null>) {

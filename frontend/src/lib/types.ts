@@ -6,8 +6,18 @@ export interface User {
   email: string;
   role: Role;
   active?: boolean;
+  /** Building the user is limited to; null = can switch between all. */
+  buildingId?: string | null;
+  building?: { id: string; name: string } | null;
   lastLoginAt?: string | null;
   createdAt?: string;
+}
+
+export interface Building {
+  id: string;
+  name: string;
+  active: boolean;
+  sortOrder: number;
 }
 
 export interface Category {
@@ -38,10 +48,13 @@ export interface Item {
   category?: { id: string; name: string } | null;
   supplier?: { id: string; name: string } | null;
   costPrice: string;
+  /** Quantity and reorder level in the building selected in the switcher. */
   quantity: string;
   reorderLevel: string;
   active: boolean;
   updatedAt: string;
+  /** Stock in every building (item detail only). */
+  stocks?: { quantity: string; reorderLevel: string; building: { id: string; name: string } }[];
 }
 
 export interface Movement {

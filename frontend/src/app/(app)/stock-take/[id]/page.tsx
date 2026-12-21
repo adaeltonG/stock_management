@@ -174,7 +174,7 @@ export default function CountPage() {
       )}
 
       {/* Filters */}
-      <div className="sticky top-0 z-10 -mx-4 mb-4 bg-(--paper)/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 lg:top-0">
+      <div className="sticky top-[60px] z-10 -mx-4 mb-4 bg-(--paper)/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 lg:top-14">
         <div className="flex flex-wrap gap-2">
           {(
             [

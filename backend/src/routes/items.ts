@@ -2,8 +2,9 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma, Prisma } from "../db.js";
 import { badRequest, notFound, param, q, qInt } from "../lib/http.js";
-import { applyMovement, nextSku, round3 } from "../lib/stock.js";
+import { applyMovement, ensureStocks, nextSku, round3, stockOf } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
+import { bid } from "../middleware/building.js";
 
 export const itemsRouter = Router();
 
@@ -12,11 +13,15 @@ const itemInclude = {
   supplier: { select: { id: true, name: true } },
 } as const;
 
+/** Item with the quantity and reorder level of one building flattened in, as the frontend expects. */
+async function withStock<T extends { id: string }>(item: T, buildingId: string) {
+  return { ...item, ...(await stockOf(prisma, item.id, buildingId)) };
+}
+
 function itemWhere(params: {
   search?: string;
   categoryId?: string;
   supplierId?: string;
-  status?: string;
   active?: string;
 }): Prisma.ItemWhereInput {
   const where: Prisma.ItemWhereInput = {};
@@ -33,10 +38,16 @@ function itemWhere(params: {
   if (params.categoryId === "none") where.categoryId = null;
   else if (params.categoryId) where.categoryId = params.categoryId;
   if (params.supplierId) where.supplierId = params.supplierId;
-  if (params.status === "low") {
+  return where;
+}
+
+/** Stock-level filter within the current building. */
+function stockWhere(buildingId: string, status?: string): Prisma.ItemStockWhereInput {
+  const where: Prisma.ItemStockWhereInput = { buildingId };
+  if (status === "low") {
     where.reorderLevel = { gt: 0 };
-    where.quantity = { lte: prisma.item.fields.reorderLevel };
-  } else if (params.status === "out") {
+    where.quantity = { lte: prisma.itemStock.fields.reorderLevel };
+  } else if (status === "out") {
     where.quantity = { lte: 0 };
   }
   return where;
@@ -49,23 +60,28 @@ itemsRouter.get("/", async (req, res) => {
   const pageSize = qInt(req, "pageSize", 50, 1000);
   const sortKey = sortable.has(q(req, "sort") ?? "") ? q(req, "sort")! : "name";
   const dir = q(req, "dir") === "desc" ? "desc" : "asc";
-  const where = itemWhere({
-    search: q(req, "q"),
-    categoryId: q(req, "categoryId"),
-    supplierId: q(req, "supplierId"),
-    status: q(req, "status"),
-    active: q(req, "active"),
-  });
-  const [items, total] = await Promise.all([
-    prisma.item.findMany({
+  const where: Prisma.ItemStockWhereInput = {
+    ...stockWhere(bid(req), q(req, "status")),
+    item: itemWhere({
+      search: q(req, "q"),
+      categoryId: q(req, "categoryId"),
+      supplierId: q(req, "supplierId"),
+      active: q(req, "active"),
+    }),
+  };
+  const orderBy: Prisma.ItemStockOrderByWithRelationInput[] =
+    sortKey === "quantity" ? [{ quantity: dir }, { item: { name: "asc" } }] : [{ item: { [sortKey]: dir } }];
+  const [rows, total] = await Promise.all([
+    prisma.itemStock.findMany({
       where,
-      include: itemInclude,
-      orderBy: { [sortKey]: dir },
+      include: { item: { include: itemInclude } },
+      orderBy,
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
-    prisma.item.count({ where }),
+    prisma.itemStock.count({ where }),
   ]);
+  const items = rows.map(({ item, quantity, reorderLevel }) => ({ ...item, quantity, reorderLevel }));
   res.json({ items, total, page, pageSize });
 });
 
@@ -81,7 +97,7 @@ itemsRouter.get("/lookup", async (req, res) => {
     include: itemInclude,
   });
   if (!item) throw notFound(`No item with barcode or SKU "${code}"`);
-  res.json({ item });
+  res.json({ item: await withStock(item, bid(req)) });
 });
 
 itemsRouter.get("/:id", async (req, res) => {
@@ -90,14 +106,20 @@ itemsRouter.get("/:id", async (req, res) => {
     include: {
       ...itemInclude,
       movements: {
+        where: { buildingId: bid(req) },
         orderBy: { createdAt: "desc" },
         take: 50,
         include: { user: { select: { id: true, name: true } } },
       },
+      stocks: {
+        where: { building: { active: true } },
+        select: { quantity: true, reorderLevel: true, building: { select: { id: true, name: true } } },
+        orderBy: [{ building: { sortOrder: "asc" } }, { building: { name: "asc" } }],
+      },
     },
   });
   if (!item) throw notFound("Item");
-  res.json({ item });
+  res.json({ item: await withStock(item, bid(req)) });
 });
 
 const optStr = z
@@ -122,14 +144,18 @@ const itemSchema = z.object({
 
 itemsRouter.post("/", requireRole("MANAGER"), async (req, res) => {
   const body = itemSchema.extend({ quantity: num.min(0).default(0) }).parse(req.body);
-  const { quantity, ...data } = body;
+  const { quantity, reorderLevel, ...data } = body;
+  const buildingId = bid(req);
   const item = await prisma.$transaction(async (tx) => {
     const created = await tx.item.create({
       data: { ...data, sku: data.sku ?? (await nextSku(tx)) },
     });
+    // Same reorder level everywhere to start with; each building can change its own later.
+    await ensureStocks(tx, [created.id], reorderLevel);
     if (quantity > 0) {
       await applyMovement(tx, {
         itemId: created.id,
+        buildingId,
         type: "ADJUSTMENT",
         delta: quantity,
         reason: "Opening stock",
@@ -139,18 +165,30 @@ itemsRouter.post("/", requireRole("MANAGER"), async (req, res) => {
     }
     return tx.item.findUniqueOrThrow({ where: { id: created.id }, include: itemInclude });
   });
-  res.status(201).json({ item });
+  res.status(201).json({ item: await withStock(item, buildingId) });
 });
 
 itemsRouter.patch("/:id", requireRole("MANAGER"), async (req, res) => {
-  const data = itemSchema.partial().parse(req.body);
+  const { reorderLevel, ...data } = itemSchema.partial().parse(req.body);
   if (data.sku === null) delete data.sku; // SKU cannot be cleared
-  const item = await prisma.item.update({
-    where: { id: param(req, "id") },
-    data: data as Prisma.ItemUncheckedUpdateInput,
-    include: itemInclude,
+  const id = param(req, "id");
+  const item = await prisma.$transaction(async (tx) => {
+    const updated = await tx.item.update({
+      where: { id },
+      data: data as Prisma.ItemUncheckedUpdateInput,
+      include: itemInclude,
+    });
+    // The reorder level belongs to the building being edited.
+    if (reorderLevel !== undefined) {
+      await tx.itemStock.upsert({
+        where: { itemId_buildingId: { itemId: id, buildingId: bid(req) } },
+        create: { itemId: id, buildingId: bid(req), reorderLevel },
+        update: { reorderLevel },
+      });
+    }
+    return updated;
   });
-  res.json({ item });
+  res.json({ item: await withStock(item, bid(req)) });
 });
 
 itemsRouter.delete("/:id", requireRole("MANAGER"), async (req, res) => {
@@ -180,11 +218,12 @@ itemsRouter.post("/:id/adjust", requireRole("MANAGER"), async (req, res) => {
   const movement = await prisma.$transaction(async (tx) => {
     const item = await tx.item.findUnique({ where: { id } });
     if (!item) throw notFound("Item");
-    const delta =
-      body.newQuantity !== undefined ? round3(body.newQuantity - Number(item.quantity)) : body.delta!;
+    const { quantity } = await stockOf(tx, id, bid(req));
+    const delta = body.newQuantity !== undefined ? round3(body.newQuantity - quantity) : body.delta!;
     if (delta === 0) throw badRequest("Quantity is unchanged");
     return applyMovement(tx, {
       itemId: id,
+      buildingId: bid(req),
       type: "ADJUSTMENT",
       delta,
       reason: body.reason,

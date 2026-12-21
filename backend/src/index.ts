@@ -6,6 +6,8 @@ import morgan from "morgan";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
 import { requireAuth } from "./middleware/auth.js";
+import { requireBuilding } from "./middleware/building.js";
+import { buildingsRouter } from "./routes/buildings.js";
 import { errorHandler } from "./middleware/error.js";
 import { authRouter } from "./routes/auth.js";
 import { usersRouter } from "./routes/users.js";
@@ -33,16 +35,19 @@ api.get("/health", async (_req, res) => {
 });
 api.use("/auth", authRouter);
 api.use(requireAuth);
-api.use("/dashboard", dashboardRouter);
+// Shared across buildings
+api.use("/buildings", buildingsRouter);
 api.use("/users", usersRouter);
 api.use("/categories", categoriesRouter);
 api.use("/suppliers", suppliersRouter);
-api.use("/items", itemsRouter);
-api.use("/movements", movementsRouter);
-api.use("/stock-entries", stockEntriesRouter);
-api.use("/stock-takes", stockTakesRouter);
-api.use("/imports", importsRouter);
-api.use("/reports", reportsRouter);
+// Scoped to the building picked in the switcher
+api.use("/dashboard", requireBuilding, dashboardRouter);
+api.use("/items", requireBuilding, itemsRouter);
+api.use("/movements", requireBuilding, movementsRouter);
+api.use("/stock-entries", requireBuilding, stockEntriesRouter);
+api.use("/stock-takes", requireBuilding, stockTakesRouter);
+api.use("/imports", requireBuilding, importsRouter);
+api.use("/reports", requireBuilding, reportsRouter);
 api.use((_req, res) => {
   res.status(404).json({ error: "Not found" });
 });

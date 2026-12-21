@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { api, errorMessage } from "@/lib/api";
+import { withBase } from "@/lib/base";
 import { Button, Field, Input } from "@/components/ui";
 import { Mark } from "@/components/Mark";
 
@@ -19,7 +20,7 @@ export default function LoginPage() {
       await api("/auth/login", { body: { email, password } });
       const next = new URLSearchParams(window.location.search).get("next");
       // Only allow same-site relative redirects.
-      window.location.href = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+      window.location.href = withBase(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);

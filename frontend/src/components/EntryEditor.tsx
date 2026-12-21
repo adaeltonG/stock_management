@@ -5,6 +5,7 @@ import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { CheckCircle2, FileText, Plus, Sparkles, Trash2 } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
+import { withBase } from "@/lib/base";
 import { money, num } from "@/lib/format";
 import type { StockEntry, Supplier } from "@/lib/types";
 import { Button, Card, Field, Input, Select, Textarea } from "./ui";
@@ -238,9 +239,9 @@ export function InvoicePanel({ entry }: { entry: StockEntry }) {
     <div className="space-y-4">
       {entry.hasImage && (
         <Card className="overflow-hidden">
-          <a href={`/api/stock-entries/${entry.id}/image`} target="_blank" rel="noreferrer">
+          <a href={withBase(`/api/stock-entries/${entry.id}/image`)} target="_blank" rel="noreferrer">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/api/stock-entries/${entry.id}/image`} alt="Invoice photo" className="w-full" />
+            <img src={withBase(`/api/stock-entries/${entry.id}/image`)} alt="Invoice photo" className="w-full" />
           </a>
         </Card>
       )}

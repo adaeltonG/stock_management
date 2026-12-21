@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma, Prisma } from "../db.js";
 import { badRequest, q, qDate, qInt } from "../lib/http.js";
 import { applyMovement } from "../lib/stock.js";
+import { bid } from "../middleware/building.js";
 
 export const movementsRouter = Router();
 
@@ -11,7 +12,7 @@ const types = ["IN", "OUT", "ADJUSTMENT", "STOCKTAKE"] as const;
 movementsRouter.get("/", async (req, res) => {
   const page = qInt(req, "page", 1);
   const pageSize = qInt(req, "pageSize", 50, 500);
-  const where: Prisma.StockMovementWhereInput = {};
+  const where: Prisma.StockMovementWhereInput = { buildingId: bid(req) };
   const type = q(req, "type");
   if (type && (types as readonly string[]).includes(type)) where.type = type as (typeof types)[number];
   const itemId = q(req, "itemId");
@@ -75,6 +76,7 @@ movementsRouter.post("/withdraw", async (req, res) => {
       out.push(
         await applyMovement(tx, {
           itemId,
+          buildingId: bid(req),
           type: "OUT",
           delta: -quantity,
           reason: body.reason || "Taken from stock",

@@ -8,6 +8,9 @@ COPY . .
 # Only used if /api requests reach Next.js directly (Caddy normally routes them to the API).
 ARG BACKEND_URL=http://backend:4000
 ENV BACKEND_URL=$BACKEND_URL
+# Path the app is served under, e.g. /stock (empty = the domain root).
+ARG NEXT_PUBLIC_BASE_PATH=
+ENV NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH
 RUN npm run build
 
 FROM node:24-bookworm-slim

@@ -8,6 +8,7 @@ import { ArrowLeft, Archive, Pencil, Printer, SlidersHorizontal } from "lucide-r
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, money, movementLabel, num, qty } from "@/lib/format";
+import { useBuilding } from "@/lib/building";
 import type { Item, Movement } from "@/lib/types";
 import { Badge, Button, Card, Field, Input, Loading, Modal, Table } from "@/components/ui";
 import { ItemForm } from "@/components/ItemForm";
@@ -18,6 +19,7 @@ export default function ItemDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
+  const { building, colorOf } = useBuilding();
   const { can } = useAuth();
   const { data, mutate } = useSWR<{ item: Item & { movements: Movement[] } }>(`/items/${id}`);
   const [editing, setEditing] = useState(false);
@@ -74,13 +76,13 @@ export default function ItemDetailPage() {
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="p-4">
-          <p className="text-sm text-gray-500">In stock</p>
+          <p className="text-sm text-gray-500">In stock · {building.name}</p>
           <p className={`mt-1 text-3xl font-bold tabular-nums ${q <= 0 ? "text-red-600" : low ? "text-amber-600" : ""}`}>
             {qty(q)} <span className="text-base font-medium text-gray-500">{item.unit}</span>
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-sm text-gray-500">Reorder level</p>
+          <p className="text-sm text-gray-500">Reorder level · {building.name}</p>
           <p className="mt-1 text-3xl font-bold tabular-nums">{qty(item.reorderLevel)}</p>
         </Card>
         <Card className="p-4">
@@ -92,6 +94,21 @@ export default function ItemDetailPage() {
           <p className="mt-1 text-3xl font-bold tabular-nums">{money(q * num(item.costPrice))}</p>
         </Card>
       </div>
+
+      {item.stocks && item.stocks.length > 1 && (
+        <Card className="mb-6 flex flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3 text-sm">
+          <span className="font-medium text-gray-500">All buildings</span>
+          {item.stocks.map((s) => (
+            <span key={s.building.id} className={s.building.id === building.id ? "font-semibold text-gray-900" : "text-gray-600"}>
+              <span className="mr-2 inline-block size-2 rounded-full" style={{ background: colorOf(s.building.id) }} aria-hidden />
+              {s.building.name} <span className="tabular-nums">{qty(s.quantity)}</span> {item.unit}
+            </span>
+          ))}
+          <span className="ml-auto text-gray-500">
+            Total <span className="font-semibold text-gray-900 tabular-nums">{qty(item.stocks.reduce((t, s) => t + num(s.quantity), 0))}</span> {item.unit}
+          </span>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="p-5">

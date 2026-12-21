@@ -3,8 +3,9 @@ import multer from "multer";
 import { z } from "zod";
 import { prisma, Prisma } from "../db.js";
 import { badRequest } from "../lib/http.js";
-import { applyMovement, nextSku, round3 } from "../lib/stock.js";
+import { applyMovement, ensureStocks, nextSku, round3 } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
+import { bid } from "../middleware/building.js";
 import {
   FIELD_LABELS,
   IMPORT_FIELDS,
@@ -74,10 +75,19 @@ importsRouter.post("/commit", async (req, res) => {
   const body = commitSchema.parse(req.body);
   const normalized = body.rows.map((cells) => normalizeRow(cells));
 
-  // Load existing items once for matching.
-  const existing = await prisma.item.findMany({
-    select: { id: true, sku: true, barcode: true, name: true, quantity: true },
-  });
+  // Load existing items once for matching, with their stock in the selected building.
+  const buildingId = bid(req);
+  const existing = (
+    await prisma.item.findMany({
+      select: {
+        id: true,
+        sku: true,
+        barcode: true,
+        name: true,
+        stocks: { where: { buildingId }, select: { quantity: true } },
+      },
+    })
+  ).map(({ stocks, ...i }) => ({ ...i, quantity: stocks[0]?.quantity ?? 0 }));
   const bySku = new Map(existing.map((i) => [i.sku.toLowerCase(), i]));
   const byBarcode = new Map(existing.filter((i) => i.barcode).map((i) => [i.barcode!, i]));
   const byName = new Map(existing.map((i) => [i.name.toLowerCase(), i]));
@@ -155,7 +165,6 @@ importsRouter.post("/commit", async (req, res) => {
           ...(row.description ? { description: row.description } : {}),
           ...(row.unit ? { unit: row.unit } : {}),
           ...(row.costPrice !== null ? { costPrice: row.costPrice } : {}),
-          ...(row.reorderLevel !== null ? { reorderLevel: row.reorderLevel } : {}),
           ...(row.category ? { categoryId: await categoryId(row.category) } : {}),
           ...(row.supplier ? { supplierId: await supplierId(row.supplier) } : {}),
         };
@@ -168,6 +177,15 @@ importsRouter.post("/commit", async (req, res) => {
             data: { ...(data as Prisma.ItemUncheckedCreateInput), sku: row.sku ?? (await nextSku(tx)) },
           });
           itemId = created.id;
+          await ensureStocks(tx, [itemId], row.reorderLevel ?? 0);
+        }
+        // Reorder levels from the sheet apply to the selected building.
+        if (row.reorderLevel !== null) {
+          await tx.itemStock.upsert({
+            where: { itemId_buildingId: { itemId, buildingId } },
+            create: { itemId, buildingId, reorderLevel: row.reorderLevel },
+            update: { reorderLevel: row.reorderLevel },
+          });
         }
         let delta = 0;
         if (row.quantity !== null) {
@@ -177,6 +195,7 @@ importsRouter.post("/commit", async (req, res) => {
         if (delta !== 0) {
           await applyMovement(tx, {
             itemId,
+            buildingId,
             type: "ADJUSTMENT",
             delta,
             userId: req.user!.id,

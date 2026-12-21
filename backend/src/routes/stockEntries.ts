@@ -9,6 +9,7 @@ import { prisma, Prisma } from "../db.js";
 import { badRequest, notFound, param, q, qDate, qInt } from "../lib/http.js";
 import { applyMovement, round2 } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
+import { assertBuildingAccess, bid } from "../middleware/building.js";
 import { recognizeText } from "../services/ocr.js";
 import { AUTO_MATCH_THRESHOLD, parseInvoiceText, rankMatches } from "../services/invoiceParser.js";
 
@@ -28,6 +29,7 @@ const upload = multer({
 });
 
 const detailInclude = {
+  building: { select: { id: true, name: true } },
   supplier: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
   lines: {
@@ -39,7 +41,7 @@ const detailInclude = {
 stockEntriesRouter.get("/", async (req, res) => {
   const page = qInt(req, "page", 1);
   const pageSize = qInt(req, "pageSize", 30, 200);
-  const where: Prisma.StockEntryWhereInput = {};
+  const where: Prisma.StockEntryWhereInput = { buildingId: bid(req) };
   const status = q(req, "status");
   if (status === "DRAFT" || status === "POSTED") where.status = status;
   const supplierId = q(req, "supplierId");
@@ -102,6 +104,7 @@ async function learnedMatches(descriptions: string[]) {
 stockEntriesRouter.get("/:id", async (req, res) => {
   const entry = await prisma.stockEntry.findUnique({ where: { id: param(req, "id") }, include: detailInclude });
   if (!entry) throw notFound("Stock entry");
+  assertBuildingAccess(req, entry.buildingId);
   // Suggest items for unmatched draft lines.
   const suggestions: Record<string, { id: string; name: string; sku: string; score: number }[]> = {};
   const unmatched = entry.status === "DRAFT" ? entry.lines.filter((l) => !l.itemId && l.description) : [];
@@ -120,8 +123,9 @@ stockEntriesRouter.get("/:id", async (req, res) => {
 });
 
 stockEntriesRouter.get("/:id/image", async (req, res) => {
-  const entry = await prisma.stockEntry.findUnique({ where: { id: param(req, "id") }, select: { imagePath: true } });
+  const entry = await prisma.stockEntry.findUnique({ where: { id: param(req, "id") }, select: { imagePath: true, buildingId: true } });
   if (!entry?.imagePath) throw notFound("Image");
+  assertBuildingAccess(req, entry.buildingId);
   const file = path.join(invoiceDir, path.basename(entry.imagePath));
   if (!fs.existsSync(file)) throw notFound("Image");
   res.sendFile(file);
@@ -170,6 +174,7 @@ async function postEntry(tx: Prisma.TransactionClient, id: string, userId: strin
     const unitCost = Number(l.unitCost);
     await applyMovement(tx, {
       itemId: l.itemId!,
+      buildingId: entry.buildingId,
       type: "IN",
       delta: Number(l.quantity),
       unitCost,
@@ -197,6 +202,7 @@ stockEntriesRouter.post("/", async (req, res) => {
   const entry = await prisma.$transaction(async (tx) => {
     const created = await tx.stockEntry.create({
       data: {
+        buildingId: bid(req),
         supplierId: body.supplierId,
         invoiceNumber: body.invoiceNumber,
         invoiceDate: body.invoiceDate,
@@ -219,6 +225,7 @@ stockEntriesRouter.patch("/:id", async (req, res) => {
   const entry = await prisma.$transaction(async (tx) => {
     const existing = await tx.stockEntry.findUnique({ where: { id } });
     if (!existing) throw notFound("Stock entry");
+    assertBuildingAccess(req, existing.buildingId);
     if (existing.status === "POSTED") throw badRequest("A posted delivery can no longer be edited");
     await tx.stockEntry.update({
       where: { id },
@@ -241,6 +248,9 @@ stockEntriesRouter.patch("/:id", async (req, res) => {
 stockEntriesRouter.post("/:id/post", async (req, res) => {
   const id = param(req, "id");
   const updateCosts = req.body?.updateCosts !== false;
+  const existing = await prisma.stockEntry.findUnique({ where: { id }, select: { buildingId: true } });
+  if (!existing) throw notFound("Stock entry");
+  assertBuildingAccess(req, existing.buildingId);
   await prisma.$transaction((tx) => postEntry(tx, id, req.user!.id, updateCosts));
   const entry = await prisma.stockEntry.findUniqueOrThrow({ where: { id }, include: detailInclude });
   res.json({ entry });
@@ -250,6 +260,7 @@ stockEntriesRouter.delete("/:id", async (req, res) => {
   const id = param(req, "id");
   const entry = await prisma.stockEntry.findUnique({ where: { id } });
   if (!entry) throw notFound("Stock entry");
+  assertBuildingAccess(req, entry.buildingId);
   if (entry.status === "POSTED") throw badRequest("A posted delivery cannot be deleted");
   await prisma.stockEntry.delete({ where: { id } });
   if (entry.imagePath) fs.rm(path.join(invoiceDir, path.basename(entry.imagePath)), { force: true }, () => {});
@@ -289,6 +300,7 @@ stockEntriesRouter.post("/scan", upload.single("image"), async (req, res) => {
 
   const entry = await prisma.stockEntry.create({
     data: {
+      buildingId: bid(req),
       source: "INVOICE_SCAN",
       supplierId: parsed.supplierId,
       invoiceNumber: parsed.invoiceNumber,

@@ -1,0 +1,21 @@
+# For a server that already runs its own web server and serves this app under a path,
+# e.g. https://example.com/stock. Leaves Caddy out and publishes the app on localhost only;
+# nginx (see deploy/nginx-stock.conf) forwards to these ports.
+# Put this in .env so plain "docker compose" commands use it:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.server.yml
+services:
+  backend:
+    environment:
+      COOKIE_PATH: ${BASE_PATH:-/}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-4500}:4000"
+
+  frontend:
+    build:
+      args:
+        NEXT_PUBLIC_BASE_PATH: ${BASE_PATH:-}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3500}:3000"
+
+  caddy:
+    profiles: ["caddy"]

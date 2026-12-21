@@ -32,11 +32,19 @@ async function main() {
       { sku: "DRY-002", name: "Basmati Rice 10kg", barcode: null, unit: "bag", categoryId: dry.id, costPrice: 15.75, quantity: 4, reorderLevel: 2 },
     ];
     const admin = await prisma.user.findUniqueOrThrow({ where: { email } });
-    for (const d of demo) {
+    // Buildings are created by the migration; demo stock goes into the first one.
+    const buildings = await prisma.building.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+    const first = buildings[0];
+    for (const { quantity, reorderLevel, ...d } of demo) {
       const item = await prisma.item.create({ data: { ...d, supplierId: supplier.id } });
-      await prisma.stockMovement.create({
-        data: { itemId: item.id, type: "ADJUSTMENT", quantity: d.quantity, quantityBefore: 0, quantityAfter: d.quantity, unitCost: d.costPrice, reason: "Opening stock", userId: admin.id },
+      await prisma.itemStock.createMany({
+        data: buildings.map((b) => ({ itemId: item.id, buildingId: b.id, reorderLevel, quantity: b.id === first?.id ? quantity : 0 })),
       });
+      if (first) {
+        await prisma.stockMovement.create({
+          data: { itemId: item.id, buildingId: first.id, type: "ADJUSTMENT", quantity, quantityBefore: 0, quantityAfter: quantity, unitCost: d.costPrice, reason: "Opening stock", userId: admin.id },
+        });
+      }
     }
     console.log("Added demo items");
   }

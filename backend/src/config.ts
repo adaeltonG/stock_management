@@ -17,6 +17,8 @@ export const config = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "12h",
   // Set COOKIE_SECURE=true when the site is served over HTTPS.
   cookieSecure: process.env.COOKIE_SECURE === "true",
+  // Limits the login cookie to this app when it shares a domain with others, e.g. /stock.
+  cookiePath: process.env.COOKIE_PATH || "/",
   uploadDir: path.resolve(process.env.UPLOAD_DIR ?? "./uploads"),
   tessdataDir: path.resolve(process.env.TESSDATA_DIR ?? "./tessdata"),
   corsOrigin: process.env.CORS_ORIGIN, // only needed if frontend is on another origin

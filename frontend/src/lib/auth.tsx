@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, type ReactNode } from "react";
 import useSWR from "swr";
 import { api } from "./api";
+import { withBase } from "./base";
 import type { Role, User } from "./types";
 
 type AuthState = {
@@ -26,8 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => {});
     // Full page load so no cached data from this session survives.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = "/login";
+    window.location.href = withBase("/login");
   }, []);
 
   const can = useCallback((min: Role) => !!user && rank[user.role] >= rank[min], [user]);

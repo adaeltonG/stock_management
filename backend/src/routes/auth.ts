@@ -34,7 +34,7 @@ authRouter.post("/login", async (req, res) => {
   attempts.delete(key);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   setAuthCookie(res, signToken(user.id));
-  res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+  res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role, buildingId: user.buildingId } });
 });
 
 authRouter.post("/logout", (_req, res) => {

@@ -1,10 +1,11 @@
-import { Prisma, type MovementType } from "../db.js";
+import { prisma, Prisma, type MovementType } from "../db.js";
 import { badRequest } from "./http.js";
 
 type Tx = Prisma.TransactionClient;
 
 export interface MovementInput {
   itemId: string;
+  buildingId: string;
   type: MovementType;
   /** Signed change in quantity. */
   delta: number;
@@ -18,14 +19,16 @@ export interface MovementInput {
   preventNegative?: boolean;
 }
 
-/** Atomically changes an item's quantity and records the movement. Must run inside a transaction. */
+/** Atomically changes an item's quantity in one building and records the movement. Must run inside a transaction. */
 export async function applyMovement(tx: Tx, m: MovementInput) {
-  const item = await tx.item.update({
-    where: { id: m.itemId },
-    data: { quantity: { increment: m.delta } },
-    select: { id: true, name: true, unit: true, quantity: true },
+  const stock = await tx.itemStock.upsert({
+    where: { itemId_buildingId: { itemId: m.itemId, buildingId: m.buildingId } },
+    create: { itemId: m.itemId, buildingId: m.buildingId, quantity: m.delta },
+    update: { quantity: { increment: m.delta } },
+    select: { quantity: true, item: { select: { name: true, unit: true } } },
   });
-  const after = Number(item.quantity);
+  const item = stock.item;
+  const after = Number(stock.quantity);
   const before = round3(after - m.delta);
   if (m.preventNegative && after < 0) {
     throw badRequest(
@@ -35,6 +38,7 @@ export async function applyMovement(tx: Tx, m: MovementInput) {
   return tx.stockMovement.create({
     data: {
       itemId: m.itemId,
+      buildingId: m.buildingId,
       type: m.type,
       quantity: m.delta,
       quantityBefore: before,
@@ -62,4 +66,26 @@ export async function nextSku(tx: Tx | { item: Tx["item"] }): Promise<string> {
     if (!exists) return sku;
     n++;
   }
+}
+
+/** Make sure every item has a stock row in every building (new items, new buildings, imports). */
+export async function ensureStocks(tx: Tx | typeof prisma, itemIds?: string[], reorderLevel?: number) {
+  const [buildings, items] = await Promise.all([
+    tx.building.findMany({ select: { id: true } }),
+    itemIds ? Promise.resolve(itemIds.map((id) => ({ id }))) : tx.item.findMany({ select: { id: true } }),
+  ]);
+  if (!buildings.length || !items.length) return;
+  await tx.itemStock.createMany({
+    data: items.flatMap((i) => buildings.map((b) => ({ itemId: i.id, buildingId: b.id, reorderLevel: reorderLevel ?? 0 }))),
+    skipDuplicates: true,
+  });
+}
+
+/** Current quantity and reorder level of an item in a building. */
+export async function stockOf(tx: Tx | typeof prisma, itemId: string, buildingId: string) {
+  const s = await tx.itemStock.findUnique({
+    where: { itemId_buildingId: { itemId, buildingId } },
+    select: { quantity: true, reorderLevel: true },
+  });
+  return { quantity: Number(s?.quantity ?? 0), reorderLevel: Number(s?.reorderLevel ?? 0) };
 }

@@ -2,13 +2,15 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma, Prisma } from "../db.js";
 import { badRequest, notFound, param } from "../lib/http.js";
-import { applyMovement, round3 } from "../lib/stock.js";
+import { applyMovement, round3, stockOf } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
+import { assertBuildingAccess, bid } from "../middleware/building.js";
 
 export const stockTakesRouter = Router();
 
-stockTakesRouter.get("/", async (_req, res) => {
+stockTakesRouter.get("/", async (req, res) => {
   const takes = await prisma.stockTake.findMany({
+    where: { buildingId: bid(req) },
     orderBy: { createdAt: "desc" },
     take: 100,
     include: {
@@ -34,13 +36,16 @@ const createSchema = z.object({
 
 stockTakesRouter.post("/", requireRole("MANAGER"), async (req, res) => {
   const body = createSchema.parse(req.body);
-  const items = await prisma.item.findMany({
-    where: { active: true, ...(body.categoryId ? { categoryId: body.categoryId } : {}) },
-    select: { id: true, quantity: true },
+  // Snapshot of what the system thinks is on the shelves in this building.
+  const stocks = await prisma.itemStock.findMany({
+    where: { buildingId: bid(req), item: { active: true, ...(body.categoryId ? { categoryId: body.categoryId } : {}) } },
+    select: { itemId: true, quantity: true },
   });
+  const items = stocks.map((s) => ({ id: s.itemId, quantity: s.quantity }));
   if (items.length === 0) throw badRequest("There are no items to count");
   const stockTake = await prisma.stockTake.create({
     data: {
+      buildingId: bid(req),
       name: body.name,
       notes: body.notes || null,
       startedById: req.user!.id,
@@ -54,6 +59,7 @@ stockTakesRouter.get("/:id", async (req, res) => {
   const stockTake = await prisma.stockTake.findUnique({
     where: { id: param(req, "id") },
     include: {
+      building: { select: { id: true, name: true } },
       startedBy: { select: { id: true, name: true } },
       completedBy: { select: { id: true, name: true } },
       lines: {
@@ -66,7 +72,6 @@ stockTakesRouter.get("/:id", async (req, res) => {
               barcode: true,
               unit: true,
               costPrice: true,
-              quantity: true,
               category: { select: { id: true, name: true } },
             },
           },
@@ -77,7 +82,19 @@ stockTakesRouter.get("/:id", async (req, res) => {
     },
   });
   if (!stockTake) throw notFound("Stock take");
-  res.json({ stockTake });
+  assertBuildingAccess(req, stockTake.buildingId);
+  // Current system quantity in this building, per item.
+  const stocks = await prisma.itemStock.findMany({
+    where: { buildingId: stockTake.buildingId, itemId: { in: stockTake.lines.map((l) => l.itemId) } },
+    select: { itemId: true, quantity: true },
+  });
+  const qtyOf = new Map(stocks.map((s) => [s.itemId, s.quantity]));
+  res.json({
+    stockTake: {
+      ...stockTake,
+      lines: stockTake.lines.map((l) => ({ ...l, item: { ...l.item, quantity: qtyOf.get(l.itemId) ?? 0 } })),
+    },
+  });
 });
 
 const countSchema = z
@@ -93,17 +110,19 @@ stockTakesRouter.put("/:id/lines/:itemId", async (req, res) => {
   const itemId = param(req, "itemId");
   const body = countSchema.parse(req.body);
   const line = await prisma.$transaction(async (tx) => {
-    const take = await tx.stockTake.findUnique({ where: { id: stockTakeId }, select: { status: true } });
+    const take = await tx.stockTake.findUnique({ where: { id: stockTakeId }, select: { status: true, buildingId: true } });
     if (!take) throw notFound("Stock take");
+    assertBuildingAccess(req, take.buildingId);
     if (take.status !== "IN_PROGRESS") throw badRequest("This stock take is closed");
     let existing = await tx.stockTakeLine.findUnique({
       where: { stockTakeId_itemId: { stockTakeId, itemId } },
     });
     if (!existing) {
       // Item was not part of the original snapshot (new item, or outside the category): add it.
-      const item = await tx.item.findUnique({ where: { id: itemId }, select: { quantity: true } });
+      const item = await tx.item.findUnique({ where: { id: itemId }, select: { id: true } });
       if (!item) throw notFound("Item");
-      existing = await tx.stockTakeLine.create({ data: { stockTakeId, itemId, expectedQty: item.quantity } });
+      const { quantity } = await stockOf(tx, itemId, take.buildingId);
+      existing = await tx.stockTakeLine.create({ data: { stockTakeId, itemId, expectedQty: quantity } });
     }
     let counted: number | null;
     if (body.add !== undefined) counted = Math.max(0, round3(Number(existing.countedQty ?? 0) + body.add));
@@ -133,6 +152,7 @@ stockTakesRouter.post("/:id/complete", requireRole("MANAGER"), async (req, res) 
     async (tx) => {
       const take = await tx.stockTake.findUnique({ where: { id }, include: { lines: true } });
       if (!take) throw notFound("Stock take");
+      assertBuildingAccess(req, take.buildingId);
       if (take.status !== "IN_PROGRESS") throw badRequest("This stock take is already closed");
       let adjusted = 0;
       for (const line of take.lines) {
@@ -141,12 +161,9 @@ stockTakesRouter.post("/:id/complete", requireRole("MANAGER"), async (req, res) 
           if (uncounted === "ignore") continue;
           counted = 0;
         }
-        const item = await tx.item.findUnique({
-          where: { id: line.itemId },
-          select: { quantity: true, costPrice: true },
-        });
+        const item = await tx.item.findUnique({ where: { id: line.itemId }, select: { costPrice: true } });
         if (!item) continue;
-        const current = Number(item.quantity);
+        const { quantity: current } = await stockOf(tx, line.itemId, take.buildingId);
         // Record the system quantity at the moment of closing, so variance is accurate
         // even if stock moved while counting was in progress.
         await tx.stockTakeLine.update({
@@ -157,6 +174,7 @@ stockTakesRouter.post("/:id/complete", requireRole("MANAGER"), async (req, res) 
         if (delta !== 0) {
           await applyMovement(tx, {
             itemId: line.itemId,
+            buildingId: take.buildingId,
             type: "STOCKTAKE",
             delta,
             userId: req.user!.id,
@@ -182,6 +200,7 @@ stockTakesRouter.post("/:id/cancel", requireRole("MANAGER"), async (req, res) =>
   const id = param(req, "id");
   const take = await prisma.stockTake.findUnique({ where: { id } });
   if (!take) throw notFound("Stock take");
+  assertBuildingAccess(req, take.buildingId);
   if (take.status !== "IN_PROGRESS") throw badRequest("This stock take is already closed");
   await prisma.stockTake.update({ where: { id }, data: { status: "CANCELLED", completedAt: new Date(), completedById: req.user!.id } });
   res.json({ ok: true });

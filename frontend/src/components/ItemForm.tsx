@@ -9,11 +9,13 @@ import type { Category, Item, Supplier } from "@/lib/types";
 import { Button, Field, Input, Modal, Select, Textarea } from "./ui";
 import { CameraScanner, scanFeedback } from "./scanner";
 import { useToast } from "./toast";
+import { useBuilding } from "@/lib/building";
 
 const UNITS = ["unit", "each", "box", "case", "pack", "bottle", "can", "bag", "kg", "g", "litre", "ml", "roll", "pair", "set"];
 
 export function ItemForm({ item, open, onClose, onSaved }: { item?: Item | null; open: boolean; onClose: () => void; onSaved: (item: Item) => void }) {
   const toast = useToast();
+  const { building } = useBuilding();
   const { data: cats, mutate: refreshCats } = useSWR<{ categories: Category[] }>(open ? "/categories" : null);
   const { data: sups } = useSWR<{ suppliers: Supplier[] }>(open ? "/suppliers" : null);
   const [form, setForm] = useState(() => initial(item));
@@ -150,11 +152,11 @@ export function ItemForm({ item, open, onClose, onSaved }: { item?: Item | null;
         <Field label="Cost price (per unit)">
           <Input type="number" inputMode="decimal" step="0.01" min="0" value={form.costPrice} onChange={set("costPrice")} />
         </Field>
-        <Field label="Reorder level" hint="You'll be warned when stock falls to this level">
+        <Field label={`Reorder level · ${building.name}`} hint="You'll be warned when stock in this building falls to this level">
           <Input type="number" inputMode="decimal" step="any" min="0" value={form.reorderLevel} onChange={set("reorderLevel")} />
         </Field>
         {!item && (
-          <Field label="Opening quantity">
+          <Field label={`Opening quantity · ${building.name}`}>
             <Input type="number" inputMode="decimal" step="any" min="0" value={form.quantity} onChange={set("quantity")} />
           </Field>
         )}
