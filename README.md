@@ -116,8 +116,8 @@ chmod +x scripts/backup.sh
 ./scripts/backup.sh          # writes backups/db-<date>.dump and backups/uploads-<date>.tar.gz
 ```
 
-Schedule it daily with cron (example in the script) and copy `backups/` off the server. Old backups are not
-deleted automatically, so clear out old files from time to time.
+Schedule it daily with cron (example in the script) and copy `backups/` off the server. Backups older
+than 30 days are deleted after each successful run (set `KEEP_DAYS` to change this).
 
 Restore a database dump:
 

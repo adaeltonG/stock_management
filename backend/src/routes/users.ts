@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { badRequest, param } from "../lib/http.js";
+import { loginName } from "../lib/loginName.js";
 import { requireRole } from "../middleware/auth.js";
 
 export const usersRouter = Router();
@@ -29,7 +30,7 @@ usersRouter.get("/", async (_req, res) => {
 
 const createSchema = z.object({
   name: z.string().trim().min(1, "Name is required"),
-  email: z.string().trim().toLowerCase().email(),
+  email: loginName,
   role: roleEnum,
   // Empty = can switch between all buildings.
   buildingId: z.string().trim().nullish().transform((v) => v || null),
@@ -53,7 +54,7 @@ usersRouter.post("/", async (req, res) => {
 
 const updateSchema = z.object({
   name: z.string().trim().min(1).optional(),
-  email: z.string().trim().toLowerCase().email().optional(),
+  email: loginName.optional(),
   role: roleEnum.optional(),
   active: z.boolean().optional(),
   buildingId: z.string().trim().nullish().transform((v) => (v === undefined ? undefined : v || null)),

@@ -3,8 +3,12 @@
 # Run from the project folder. Example cron (daily at 2am):
 #   0 2 * * * cd /opt/stock_management && ./scripts/backup.sh >> backups/backup.log 2>&1
 set -e
+KEEP_DAYS=${KEEP_DAYS:-30}
 mkdir -p backups
 STAMP=$(date +%Y%m%d-%H%M%S)
 docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "backups/db-$STAMP.dump"
 docker compose exec -T backend tar -czf - -C /data uploads > "backups/uploads-$STAMP.tar.gz"
 echo "Backup written: backups/db-$STAMP.dump and backups/uploads-$STAMP.tar.gz"
+
+# Only reached when the new backup succeeded, so a failing backup never erases the old ones.
+find backups -maxdepth 1 -type f \( -name 'db-*.dump' -o -name 'uploads-*.tar.gz' \) -mmin +$((KEEP_DAYS * 1440)) -print -delete | sed 's/^/Deleted old backup: /'

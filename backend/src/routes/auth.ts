@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { HttpError, badRequest } from "../lib/http.js";
+import { loginName } from "../lib/loginName.js";
 import { clearAuthCookie, requireAuth, setAuthCookie, signToken } from "../middleware/auth.js";
 
 export const authRouter = Router();
@@ -13,7 +14,7 @@ const MAX_ATTEMPTS = 8;
 const LOCK_MS = 10 * 60 * 1000;
 
 const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email(),
+  email: loginName,
   password: z.string().min(1),
 });
 
@@ -29,7 +30,7 @@ authRouter.post("/login", async (req, res) => {
   if (!ok || !user) {
     const count = (entry && entry.until > Date.now() ? entry.count : 0) + 1;
     attempts.set(key, { count, until: Date.now() + LOCK_MS });
-    throw new HttpError(401, "Incorrect email or password");
+    throw new HttpError(401, "Incorrect username or password");
   }
   attempts.delete(key);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });

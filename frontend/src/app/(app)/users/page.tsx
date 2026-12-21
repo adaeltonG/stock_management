@@ -138,8 +138,8 @@ function UserModal({ user, open, isSelf, onClose, onSaved }: { user: User | null
         <Field label="Full name">
           <Input required value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Email (used to sign in)">
-          <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field label="Email or username (used to sign in)">
+          <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="Role" hint={ROLE_INFO[role]}>
           <Select value={role} disabled={isSelf} onChange={(e) => setRole(e.target.value as Role)}>
