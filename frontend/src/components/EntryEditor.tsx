@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { CheckCircle2, FileText, Plus, Send, Sparkles, Trash2 } from "lucide-react";
-import { api, errorMessage } from "@/lib/api";
+import { api, errorMessage, notifyEntriesChanged } from "@/lib/api";
 import { withBase } from "@/lib/base";
 import { money, num } from "@/lib/format";
 import type { StockEntry, Supplier } from "@/lib/types";
 import { Button, Card, Field, Input, Select, Textarea } from "./ui";
 import { ItemPicker } from "./ItemPicker";
 import { useToast } from "./toast";
+import { useDialog } from "@/components/dialog";
 
 type Suggestion = { id: string; name: string; sku: string; score: number };
 type Line = {
@@ -42,6 +43,7 @@ export function EntryEditor({
   const home = staff ? "/staff/invoice" : "/stock-in";
   const router = useRouter();
   const toast = useToast();
+  const dialog = useDialog();
   const { mutate } = useSWRConfig();
   const { data: sups, mutate: refreshSups } = useSWR<{ suppliers: Supplier[] }>("/suppliers");
   const [supplierId, setSupplierId] = useState(entry?.supplierId ?? "");
@@ -67,8 +69,8 @@ export function EntryEditor({
   const total = lines.reduce((s, l) => s + num(l.quantity) * num(l.unitCost), 0);
 
   async function addSupplier() {
-    const name = window.prompt("New supplier name");
-    if (!name?.trim()) return;
+    const name = await dialog.prompt({ title: "New supplier", placeholder: "Supplier name", confirmLabel: "Add supplier" });
+    if (!name) return;
     try {
       const { supplier } = await api<{ supplier: Supplier }>("/suppliers", { body: { name } });
       await refreshSups();
@@ -105,9 +107,19 @@ export function EntryEditor({
       const res = entry
         ? await api<{ entry: StockEntry }>(`/stock-entries/${entry.id}`, { method: "PATCH", body })
         : await api<{ entry: StockEntry }>("/stock-entries", { body });
-      toast(post ? "Stock updated" : action === "submit" ? "Sent to your manager for approval" : staff ? "Saved" : "Draft saved");
-      // Refresh cached data so the delivery, list and dashboard show the new state.
+      // Refresh cached data so the delivery, list, dashboard and sidebar badge show the new state.
       await mutate((key) => typeof key === "string" && (key.startsWith("/stock-entries") || key.startsWith("/items") || key === "/dashboard"));
+      notifyEntriesChanged();
+      // Approving an employee's delivery: carry on with the next one if more are waiting.
+      if (post && entry?.submittedAt) {
+        const waiting = await api<{ total: number }>("/stock-entries?status=WAITING&pageSize=1").catch(() => ({ total: 0 }));
+        if (waiting.total > 0) {
+          toast(`Stock updated. ${waiting.total} more waiting for approval`);
+          router.push("/stock-in?status=WAITING");
+          return;
+        }
+      }
+      toast(post ? "Stock updated" : action === "submit" ? "Sent to your manager for approval" : staff ? "Saved" : "Draft saved");
       router.push(post ? `/stock-in/${res.entry.id}` : home);
     } catch (e) {
       toast(errorMessage(e), "error");
@@ -116,10 +128,11 @@ export function EntryEditor({
   }
 
   async function discard() {
-    if (!entry || !window.confirm("Delete this draft?")) return;
+    if (!entry || !(await dialog.confirm({ title: "Delete this draft?", message: "The lines you entered will be lost.", confirmLabel: "Delete", danger: true }))) return;
     try {
       await api(`/stock-entries/${entry.id}`, { method: "DELETE" });
       toast("Draft deleted");
+      notifyEntriesChanged();
       router.push(home);
     } catch (e) {
       toast(errorMessage(e), "error");

@@ -8,6 +8,7 @@ import type { Category, Supplier } from "@/lib/types";
 import { Button, Card, Field, Input, Modal, PageHeader, Table, Textarea } from "@/components/ui";
 import { RequireRole } from "@/components/Shell";
 import { useToast } from "@/components/toast";
+import { useDialog } from "@/components/dialog";
 
 export default function SettingsPage() {
   return (
@@ -27,6 +28,7 @@ export default function SettingsPage() {
 
 function Categories() {
   const toast = useToast();
+  const dialog = useDialog();
   const { data, mutate } = useSWR<{ categories: Category[] }>("/categories");
   const [name, setName] = useState("");
 
@@ -41,8 +43,8 @@ function Categories() {
     }
   }
   async function rename(c: Category) {
-    const n = window.prompt("Rename category", c.name);
-    if (!n?.trim() || n === c.name) return;
+    const n = await dialog.prompt({ title: "Rename category", defaultValue: c.name, confirmLabel: "Rename" });
+    if (!n || n === c.name) return;
     try {
       await api(`/categories/${c.id}`, { method: "PATCH", body: { name: n } });
       mutate();
@@ -51,7 +53,7 @@ function Categories() {
     }
   }
   async function remove(c: Category) {
-    if (!window.confirm(`Delete category "${c.name}"? Its items will have no category.`)) return;
+    if (!(await dialog.confirm({ title: `Delete "${c.name}"?`, message: "Its items will be left without a category.", confirmLabel: "Delete", danger: true }))) return;
     try {
       await api(`/categories/${c.id}`, { method: "DELETE" });
       mutate();
@@ -89,11 +91,12 @@ function Categories() {
 
 function Suppliers() {
   const toast = useToast();
+  const dialog = useDialog();
   const { data, mutate } = useSWR<{ suppliers: Supplier[] }>("/suppliers");
   const [editing, setEditing] = useState<Supplier | "new" | null>(null);
 
   async function remove(s: Supplier) {
-    if (!window.confirm(`Delete supplier "${s.name}"?`)) return;
+    if (!(await dialog.confirm({ title: `Delete "${s.name}"?`, message: "This supplier will be removed from the list.", confirmLabel: "Delete", danger: true }))) return;
     try {
       await api(`/suppliers/${s.id}`, { method: "DELETE" });
       mutate();

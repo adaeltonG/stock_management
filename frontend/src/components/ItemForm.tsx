@@ -9,12 +9,14 @@ import type { Category, Item, Supplier } from "@/lib/types";
 import { Button, Field, Input, Modal, Select, Textarea } from "./ui";
 import { CameraScanner, scanFeedback } from "./scanner";
 import { useToast } from "./toast";
+import { useDialog } from "@/components/dialog";
 import { useBuilding } from "@/lib/building";
 
 const UNITS = ["unit", "each", "box", "case", "pack", "bottle", "can", "bag", "kg", "g", "litre", "ml", "roll", "pair", "set"];
 
 export function ItemForm({ item, open, onClose, onSaved }: { item?: Item | null; open: boolean; onClose: () => void; onSaved: (item: Item) => void }) {
   const toast = useToast();
+  const dialog = useDialog();
   const { building } = useBuilding();
   const { data: cats, mutate: refreshCats } = useSWR<{ categories: Category[] }>(open ? "/categories" : null);
   const { data: sups } = useSWR<{ suppliers: Supplier[] }>(open ? "/suppliers" : null);
@@ -32,8 +34,8 @@ export function ItemForm({ item, open, onClose, onSaved }: { item?: Item | null;
   const set = (k: Exclude<keyof ReturnType<typeof initial>, "packs">) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function addCategory() {
-    const name = window.prompt("New category name");
-    if (!name?.trim()) return;
+    const name = await dialog.prompt({ title: "New category", placeholder: "Category name", confirmLabel: "Add category" });
+    if (!name) return;
     try {
       const { category } = await api<{ category: Category }>("/categories", { body: { name } });
       await refreshCats();

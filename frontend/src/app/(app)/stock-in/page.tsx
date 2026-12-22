@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import useSWR from "swr";
 import { Camera, Plus, Truck } from "lucide-react";
 import { qs } from "@/lib/api";
@@ -12,8 +12,19 @@ import { Badge, Button, Card, Empty, Loading, PageHeader, Pager, Select, Table }
 import { RequireRole } from "@/components/Shell";
 
 export default function StockInPage() {
+  return (
+    <Suspense>
+      <Deliveries />
+    </Suspense>
+  );
+}
+
+function Deliveries() {
   const router = useRouter();
-  const [status, setStatus] = useState("");
+  // From the router, not window.location: on an in-app navigation (e.g. after approving)
+  // the address bar isn't updated yet when this first renders.
+  const params = useSearchParams();
+  const [status, setStatus] = useState(params.get("status") ?? "");
   const [page, setPage] = useState(1);
   const { data } = useSWR<{ entries: StockEntry[]; total: number; page: number; pageSize: number }>(`/stock-entries${qs({ status, page })}`, {
     keepPreviousData: true,

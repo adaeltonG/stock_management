@@ -67,3 +67,10 @@ export function qs(params: Record<string, string | number | boolean | undefined 
 export function errorMessage(e: unknown) {
   return e instanceof Error ? e.message : "Something went wrong";
 }
+
+/**
+ * Deliveries changed (approved, sent, deleted). The sidebar's "waiting" badge keeps its own
+ * cache outside the page's building cache, so it listens for this instead of a cache mutate.
+ */
+export const ENTRIES_CHANGED = "stock:entries-changed";
+export const notifyEntriesChanged = () => window.dispatchEvent(new Event(ENTRIES_CHANGED));

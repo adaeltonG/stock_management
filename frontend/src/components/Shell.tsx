@@ -21,6 +21,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import useSWR from "swr";
+import { ENTRIES_CHANGED } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { Spinner } from "./ui";
@@ -219,7 +220,12 @@ export function Shell({ children }: { children: ReactNode }) {
 function WaitingCount() {
   const { building } = useBuilding();
   // The building id in the key keeps each building's count apart; the API ignores it.
-  const { data } = useSWR<{ total: number }>(`/stock-entries?status=WAITING&pageSize=1&b=${building.id}`, { refreshInterval: 60_000 });
+  const { data, mutate } = useSWR<{ total: number }>(`/stock-entries?status=WAITING&pageSize=1&b=${building.id}`, { refreshInterval: 60_000 });
+  useEffect(() => {
+    const refresh = () => void mutate();
+    window.addEventListener(ENTRIES_CHANGED, refresh);
+    return () => window.removeEventListener(ENTRIES_CHANGED, refresh);
+  }, [mutate]);
   if (!data?.total) return null;
   return (
     <span className="ml-auto rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900 tabular-nums" aria-label={`${data.total} waiting for approval`}>

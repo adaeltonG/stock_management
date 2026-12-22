@@ -15,11 +15,13 @@ import { ItemForm } from "@/components/ItemForm";
 import { Barcode } from "@/components/Barcode";
 import { ItemPhoto } from "@/components/ItemPhoto";
 import { useToast } from "@/components/toast";
+import { useDialog } from "@/components/dialog";
 
 export default function ItemDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
+  const dialog = useDialog();
   const { building, colorOf } = useBuilding();
   const { can } = useAuth();
   const { data, mutate } = useSWR<{ item: Item & { movements: Movement[] } }>(`/items/${id}`);
@@ -32,7 +34,7 @@ export default function ItemDetailPage() {
   const low = num(item.reorderLevel) > 0 && q <= num(item.reorderLevel);
 
   async function archive() {
-    if (!window.confirm(`Remove "${item.name}"? Items with history are archived (hidden), not deleted.`)) return;
+    if (!(await dialog.confirm({ title: `Remove "${item.name}"?`, message: "Items with history are archived (hidden), not deleted.", confirmLabel: "Remove", danger: true }))) return;
     try {
       const res = await api<{ archived: boolean }>(`/items/${id}`, { method: "DELETE" });
       toast(res.archived ? "Item archived" : "Item deleted");
@@ -182,6 +184,7 @@ export default function ItemDetailPage() {
 
 function PhotoCard({ item, canEdit, onChanged }: { item: Item; canEdit: boolean; onChanged: () => void }) {
   const toast = useToast();
+  const dialog = useDialog();
   const [busy, setBusy] = useState(false);
 
   async function upload(file: File | undefined) {
@@ -201,7 +204,7 @@ function PhotoCard({ item, canEdit, onChanged }: { item: Item; canEdit: boolean;
   }
 
   async function remove() {
-    if (!window.confirm("Remove this photo?")) return;
+    if (!(await dialog.confirm({ title: "Remove this photo?", confirmLabel: "Remove", danger: true }))) return;
     try {
       await api(`/items/${item.id}/image`, { method: "DELETE" });
       onChanged();

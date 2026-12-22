@@ -14,6 +14,7 @@ import { Badge, Button, Card, Input, Loading, Modal, Select } from "@/components
 import { NumberPad } from "@/components/NumberPad";
 import { CameraScanner, scanFeedback, useKeyboardScanner } from "@/components/scanner";
 import { useToast } from "@/components/toast";
+import { useDialog } from "@/components/dialog";
 
 type Filter = "all" | "todo" | "done" | "diff";
 
@@ -307,6 +308,7 @@ export default function CountPage() {
 
 function FinishModal({ open, onClose, lines, id, onDone }: { open: boolean; onClose: () => void; lines: StockTakeLine[]; id: string; onDone: () => void }) {
   const toast = useToast();
+  const dialog = useDialog();
   const [uncounted, setUncounted] = useState<"ignore" | "zero">("ignore");
   const [busy, setBusy] = useState(false);
   const counted = lines.filter((l) => l.countedQty !== null);
@@ -328,7 +330,7 @@ function FinishModal({ open, onClose, lines, id, onDone }: { open: boolean; onCl
   }
 
   async function cancel() {
-    if (!window.confirm("Cancel this stock take? Counts will be kept for reference but stock won't change.")) return;
+    if (!(await dialog.confirm({ title: "Cancel this stock take?", message: "Counts are kept for reference, but stock levels won't change.", confirmLabel: "Cancel stock take", cancelLabel: "Keep counting", danger: true }))) return;
     try {
       await api(`/stock-takes/${id}/cancel`, { method: "POST" });
       toast("Stock take cancelled");
