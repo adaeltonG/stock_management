@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import clsx from "clsx";
-import { AlertTriangle, CheckCircle2, ChevronDown, FileText, ImageIcon, Plus, Send, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, FileText, ImageIcon, PanelRightClose, PanelRightOpen, Plus, Send, Sparkles, Trash2 } from "lucide-react";
 import { api, errorMessage, notifyEntriesChanged } from "@/lib/api";
 import { withBase } from "@/lib/base";
 import { money, num, packName, priceText, qty, units } from "@/lib/format";
@@ -37,6 +37,21 @@ let keySeq = 0;
 const newLine = (): Line => ({ key: `n${keySeq++}`, item: null, description: "", quantity: "", unitCost: "", packSize: 1, flagged: false });
 
 /** Pack sizes a line can be counted in: singles, the item's packs, and whatever the invoice said. */
+/** Screens wide enough to show the invoice photo beside the lines and still keep each line on one row. */
+const ROOM_FOR_PHOTO = "(min-width: 1536px)";
+
+function useRoomForPhoto() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const media = window.matchMedia(ROOM_FOR_PHOTO);
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(ROOM_FOR_PHOTO).matches,
+    () => false,
+  );
+}
+
 function packOptions(l: Line) {
   const unit = l.item?.unit ?? "unit";
   const opts = [{ size: 1, label: `Single ${unit}` }];
@@ -205,10 +220,14 @@ export function EntryEditor({
   }
 
   const hasPhoto = Boolean(entry?.hasImage || entry?.ocrText);
+  // Beside the lines on big screens; folded away on laptops until asked for, so lines keep one row.
+  const roomForPhoto = useRoomForPhoto();
+  const [photoChoice, setPhotoChoice] = useState<boolean | null>(null);
+  const photoOpen = hasPhoto && (photoChoice ?? roomForPhoto);
 
   return (
     <div className="grid gap-5 xl:grid-cols-3 xl:gap-6">
-      <div className={clsx("min-w-0 space-y-5", hasPhoto ? "xl:col-span-2" : "xl:col-span-3")}>
+      <div className={clsx("min-w-0 space-y-5", photoOpen ? "xl:col-span-2" : "xl:col-span-3")}>
         {entry?.hasImage && <InvoiceThumb entry={entry} />}
 
         <Card className="p-4 sm:p-5">
@@ -240,16 +259,24 @@ export function EntryEditor({
         </Card>
 
         <Card>
-          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-gray-100 px-4 py-3 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-t-lg border-b border-gray-100 bg-white px-4 py-3 sm:px-5 xl:sticky xl:top-0 xl:z-10">
             <div>
               <h2 className="font-semibold">Items received</h2>
             </div>
-            {used.length > 0 && (
-              <p className="text-sm text-gray-500">
-                {used.length} line{used.length === 1 ? "" : "s"}
-                {needItem > 0 && <span className="font-medium text-amber-800"> · {needItem} need{needItem === 1 ? "s" : ""} an item</span>}
-              </p>
-            )}
+            <div className="flex items-center gap-3">
+              {used.length > 0 && (
+                <p className="text-sm text-gray-500">
+                  {used.length} line{used.length === 1 ? "" : "s"}
+                  {needItem > 0 && <span className="font-medium text-amber-800"> · {needItem} need{needItem === 1 ? "s" : ""} an item</span>}
+                </p>
+              )}
+              {hasPhoto && (
+                <Button size="sm" variant={photoOpen ? "outline" : "secondary"} className="hidden xl:inline-flex" onClick={() => setPhotoChoice(!photoOpen)} aria-pressed={photoOpen}>
+                  {photoOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+                  {photoOpen ? "Hide invoice photo" : "Invoice photo"}
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="@container">
@@ -328,7 +355,7 @@ export function EntryEditor({
         </Card>
       </div>
 
-      {entry && hasPhoto && (
+      {entry && photoOpen && (
         <div className="hidden xl:block">
           <InvoicePanel entry={entry} />
         </div>
