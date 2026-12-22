@@ -52,6 +52,24 @@ function useRoomForPhoto() {
   );
 }
 
+/** Whether the invoice photo panel shows beside the lines: open on big screens, folded on laptops, until toggled. */
+export function usePhotoFold(hasPhoto: boolean) {
+  const roomForPhoto = useRoomForPhoto();
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const open = hasPhoto && (choice ?? roomForPhoto);
+  return { open, toggle: () => setChoice(!open) };
+}
+
+/** Shows or hides the invoice photo panel; only on screens where the panel sits beside the lines. */
+export function PhotoToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <Button size="sm" variant={open ? "outline" : "secondary"} className="hidden xl:inline-flex" onClick={onToggle} aria-pressed={open}>
+      {open ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+      {open ? "Hide invoice photo" : "Invoice photo"}
+    </Button>
+  );
+}
+
 function packOptions(l: Line) {
   const unit = l.item?.unit ?? "unit";
   const opts = [{ size: 1, label: `Single ${unit}` }];
@@ -221,9 +239,8 @@ export function EntryEditor({
 
   const hasPhoto = Boolean(entry?.hasImage || entry?.ocrText);
   // Beside the lines on big screens; folded away on laptops until asked for, so lines keep one row.
-  const roomForPhoto = useRoomForPhoto();
-  const [photoChoice, setPhotoChoice] = useState<boolean | null>(null);
-  const photoOpen = hasPhoto && (photoChoice ?? roomForPhoto);
+  const photo = usePhotoFold(hasPhoto);
+  const photoOpen = photo.open;
 
   return (
     <div className="grid gap-5 xl:grid-cols-3 xl:gap-6">
@@ -270,12 +287,7 @@ export function EntryEditor({
                   {needItem > 0 && <span className="font-medium text-amber-800"> · {needItem} need{needItem === 1 ? "s" : ""} an item</span>}
                 </p>
               )}
-              {hasPhoto && (
-                <Button size="sm" variant={photoOpen ? "outline" : "secondary"} className="hidden xl:inline-flex" onClick={() => setPhotoChoice(!photoOpen)} aria-pressed={photoOpen}>
-                  {photoOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
-                  {photoOpen ? "Hide invoice photo" : "Invoice photo"}
-                </Button>
-              )}
+              {hasPhoto && <PhotoToggle open={photoOpen} onToggle={photo.toggle} />}
             </div>
           </div>
 

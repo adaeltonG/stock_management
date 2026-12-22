@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { date, dateTime, lineAmount, money, num, packName } from "@/lib/format";
 import type { StockEntry } from "@/lib/types";
 import { Badge, Card, Loading, PageHeader, Table } from "@/components/ui";
-import { EntryEditor, InvoicePanel } from "@/components/EntryEditor";
+import { EntryEditor, InvoicePanel, PhotoToggle, usePhotoFold } from "@/components/EntryEditor";
 import { RequireRole } from "@/components/Shell";
 
 type Suggestion = { id: string; name: string; sku: string; score: number };
@@ -39,6 +39,8 @@ export default function StockEntryPage() {
 }
 
 function PostedEntry({ entry }: { entry: StockEntry }) {
+  const hasPhoto = Boolean(entry.hasImage || entry.ocrText);
+  const photo = usePhotoFold(hasPhoto);
   return (
     <>
       <PageHeader
@@ -49,10 +51,15 @@ function PostedEntry({ entry }: { entry: StockEntry }) {
             {entry.createdBy?.name ?? "—"}
           </>
         }
-        actions={<Badge color="green">In stock</Badge>}
+        actions={
+          <>
+            {hasPhoto && <PhotoToggle open={photo.open} onToggle={photo.toggle} />}
+            <Badge color="green">In stock</Badge>
+          </>
+        }
       />
       <div className="grid gap-6 xl:grid-cols-3">
-        <Card className={entry.hasImage || entry.ocrText ? "xl:col-span-2" : "xl:col-span-3"}>
+        <Card className={photo.open ? "xl:col-span-2" : "xl:col-span-3"}>
           <Table>
             <thead>
               <tr>
@@ -75,10 +82,10 @@ function PostedEntry({ entry }: { entry: StockEntry }) {
                     )}
                     {l.description && l.item && l.description !== l.item.name && <div className="text-xs text-gray-400">{l.description}</div>}
                   </td>
-                  <td className="text-right tabular-nums">{lineAmount(l)}</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{lineAmount(l)}</td>
                   <td className="text-right tabular-nums">
                     {money(l.unitCost)}
-                    {num(l.packSize) > 1 && <div className="text-xs text-gray-400">per {packName(l.packSize, l.item?.packs).toLowerCase()}</div>}
+                    {num(l.packSize) > 1 && <div className="whitespace-nowrap text-xs text-gray-400">per {packName(l.packSize, l.item?.packs).toLowerCase()}</div>}
                   </td>
                   <td className="text-right tabular-nums">{money(num(l.quantity) * num(l.unitCost))}</td>
                 </tr>
@@ -118,7 +125,12 @@ function PostedEntry({ entry }: { entry: StockEntry }) {
           </Table>
           {entry.notes && <p className="whitespace-pre-line border-t border-gray-100 p-4 text-sm text-gray-600">{entry.notes}</p>}
         </Card>
-        {(entry.hasImage || entry.ocrText) && <InvoicePanel entry={entry} />}
+        {/* Below the lines on smaller screens; beside them on wide ones only while open. */}
+        {hasPhoto && (
+          <div className={photo.open ? undefined : "xl:hidden"}>
+            <InvoicePanel entry={entry} />
+          </div>
+        )}
       </div>
     </>
   );
