@@ -89,12 +89,35 @@ function PostedEntry({ entry }: { entry: StockEntry }) {
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t border-gray-200">
-                <td colSpan={3} className="px-4 py-3 text-right font-semibold">
-                  Total
-                </td>
-                <td className="px-4 py-3 text-right font-bold tabular-nums">{money(entry.total)}</td>
-              </tr>
+              {entry.invoiceVat != null ? (
+                <>
+                  <tr className="border-t border-gray-200">
+                    <td colSpan={3} className="px-4 pb-1 pt-3 text-right text-gray-600">
+                      Before VAT
+                    </td>
+                    <td className="px-4 pb-1 pt-3 text-right tabular-nums">{money(entry.total)}</td>
+                  </tr>
+                  <tr>
+                    <td colSpan={3} className="px-4 py-1 text-right text-gray-600">
+                      VAT
+                    </td>
+                    <td className="px-4 py-1 text-right tabular-nums">{money(entry.invoiceVat)}</td>
+                  </tr>
+                  <tr>
+                    <td colSpan={3} className="px-4 pb-3 pt-1 text-right font-semibold">
+                      Total with VAT
+                    </td>
+                    <td className="px-4 pb-3 pt-1 text-right font-bold tabular-nums">{money(num(entry.total) + num(entry.invoiceVat))}</td>
+                  </tr>
+                </>
+              ) : (
+                <tr className="border-t border-gray-200">
+                  <td colSpan={3} className="px-4 py-3 text-right font-semibold">
+                    Total
+                  </td>
+                  <td className="px-4 py-3 text-right font-bold tabular-nums">{money(entry.total)}</td>
+                </tr>
+              )}
             </tfoot>
           </Table>
           {entry.notes && <p className="whitespace-pre-line border-t border-gray-100 p-4 text-sm text-gray-600">{entry.notes}</p>}

@@ -207,6 +207,8 @@ const entrySchema = z.object({
   // Date-only values are stored at midday UTC so they show as the same day in every time zone.
   invoiceDate: optStr.transform((v) => (v ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00Z` : v) : null)),
   notes: optStr,
+  /** VAT on the invoice; delivery prices are before VAT. Blank clears it. */
+  invoiceVat: z.preprocess((v) => (v === "" ? null : v), z.coerce.number().min(0).max(10_000_000).nullish()),
   lines: z.array(lineSchema).default([]),
   post: z.boolean().optional(),
   updateCosts: z.boolean().optional(),
@@ -268,6 +270,7 @@ stockEntriesRouter.post("/", requireRole("MANAGER"), async (req, res) => {
         invoiceNumber: body.invoiceNumber,
         invoiceDate: body.invoiceDate,
         notes: body.notes,
+        invoiceVat: body.invoiceVat ?? null,
         source: "MANUAL",
         createdById: req.user!.id,
         total: totalOf(body.lines),
@@ -298,6 +301,7 @@ stockEntriesRouter.patch("/:id", async (req, res) => {
         invoiceNumber: body.invoiceNumber,
         invoiceDate: body.invoiceDate,
         notes: body.notes,
+        invoiceVat: body.invoiceVat,
         ...(body.submit ? { submittedAt: new Date() } : {}),
         ...(body.lines
           ? { total: totalOf(body.lines), lines: { deleteMany: {}, create: body.lines } }

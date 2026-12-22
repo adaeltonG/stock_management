@@ -7,7 +7,7 @@ import clsx from "clsx";
 import { AlertTriangle, CheckCircle2, ChevronDown, FileText, ImageIcon, Plus, Send, Sparkles, Trash2 } from "lucide-react";
 import { api, errorMessage, notifyEntriesChanged } from "@/lib/api";
 import { withBase } from "@/lib/base";
-import { money, num, packName, qty, units } from "@/lib/format";
+import { money, num, packName, priceText, qty, units } from "@/lib/format";
 import type { Item, ItemPack, StockEntry, Supplier } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { Button, Card, Field, Input, Select, Textarea } from "./ui";
@@ -92,6 +92,7 @@ export function EntryEditor({
   const [invoiceNumber, setInvoiceNumber] = useState(entry?.invoiceNumber ?? "");
   const [invoiceDate, setInvoiceDate] = useState(entry?.invoiceDate?.slice(0, 10) ?? "");
   const [notes, setNotes] = useState(entry?.notes ?? "");
+  const [vat, setVat] = useState(entry?.invoiceVat != null ? priceText(entry.invoiceVat) : "");
   const [showNotes, setShowNotes] = useState(Boolean(entry?.notes));
   const [updateCosts, setUpdateCosts] = useState(true);
   const [creating, setCreating] = useState<{ key: string; preset: ItemPreset } | null>(null);
@@ -103,7 +104,7 @@ export function EntryEditor({
           item: l.item ?? null,
           description: l.description ?? "",
           quantity: String(num(l.quantity)),
-          unitCost: String(num(l.unitCost)),
+          unitCost: priceText(l.unitCost),
           packSize: num(l.packSize) || 1,
           flagged: Boolean(l.flagged),
         }))
@@ -117,7 +118,7 @@ export function EntryEditor({
       item,
       flagged: false,
       // Fill the price from the item's cost when the line has none.
-      unitCost: item && !num(l.unitCost) && num(item.costPrice) ? String(Math.round(num(item.costPrice) * l.packSize * 100) / 100) : l.unitCost,
+      unitCost: item && !num(l.unitCost) && num(item.costPrice) ? priceText(Math.round(num(item.costPrice) * l.packSize * 100) / 100) : l.unitCost,
     });
 
   const used = lines.filter((l) => l.item || l.description.trim() || num(l.quantity) > 0);
@@ -151,6 +152,7 @@ export function EntryEditor({
         invoiceNumber: invoiceNumber || null,
         invoiceDate: invoiceDate || null,
         notes: notes || null,
+        invoiceVat: vat.trim() ? num(vat) : null,
         lines: used.map((l) => ({
           itemId: l.item?.id ?? null,
           description: l.description || l.item?.name || null,
@@ -271,7 +273,7 @@ export function EntryEditor({
               <Plus className="size-4" /> Add line
             </Button>
           </div>
-          <TotalCheck total={total} entry={entry} />
+          <InvoiceTotals total={total} vat={vat} onVat={setVat} entry={entry} />
         </Card>
 
         <Card className="p-4 sm:p-5">
@@ -428,7 +430,16 @@ function LineRow({
         </label>
         <label>
           <span className="mb-1 block text-xs font-medium text-gray-500">Price {inPacks ? `per ${packName(l.packSize, l.item?.packs).toLowerCase()}` : "each"}</span>
-          <Input type="number" inputMode="decimal" step="0.01" min="0" placeholder="0.00" value={l.unitCost} onChange={(e) => onChange({ unitCost: e.target.value })} />
+          <Input
+            type="number"
+            inputMode="decimal"
+            step="0.01"
+            min="0"
+            placeholder="0.00"
+            value={l.unitCost}
+            onChange={(e) => onChange({ unitCost: e.target.value })}
+            onBlur={() => l.unitCost.trim() && onChange({ unitCost: priceText(l.unitCost) })}
+          />
         </label>
         <div className="flex flex-col items-end justify-end text-right">
           <span className="text-xs text-gray-500">Line total</span>
@@ -454,40 +465,69 @@ function LineRow({
   );
 }
 
-/** The lines' total, checked against the totals printed on a scanned invoice. */
-function TotalCheck({ total, entry }: { total: number; entry?: StockEntry }) {
-  const net = entry?.invoiceNet != null ? num(entry.invoiceNet) : null;
-  const gross = entry?.invoiceTotal != null ? num(entry.invoiceTotal) : null;
-  const vat = entry?.invoiceVat != null ? num(entry.invoiceVat) : null;
-  // Delivery prices are before VAT, so compare with the net total when the invoice shows one.
-  const target = net ?? (gross !== null && vat !== null ? gross - vat : null);
-  const diff = target !== null ? Math.round((total - target) * 100) / 100 : null;
+/**
+ * The delivery's totals laid out as on an invoice (before VAT, VAT, total with VAT),
+ * checked against the totals printed on a scanned invoice.
+ */
+function InvoiceTotals({ total, vat, onVat, entry }: { total: number; vat: string; onVat: (v: string) => void; entry?: StockEntry }) {
+  const printedNet = entry?.invoiceNet != null ? num(entry.invoiceNet) : null;
+  const printedGross = entry?.invoiceTotal != null ? num(entry.invoiceTotal) : null;
+  const vatAmount = num(vat);
+  const gross = total + vatAmount;
+  // Delivery prices are before VAT, so check the lines against the invoice's net total.
+  const target = printedNet ?? (printedGross !== null && vat.trim() ? printedGross - vatAmount : null);
+  const netDiff = target !== null ? Math.round((total - target) * 100) / 100 : null;
+  const grossDiff = printedGross !== null && vat.trim() ? Math.round((gross - printedGross) * 100) / 100 : null;
+
+  let check: { ok: boolean; text: string } | null = null;
+  if (netDiff !== null && netDiff !== 0) {
+    check = {
+      ok: false,
+      text: `The invoice says ${money(target)} before VAT. These lines come to ${money(Math.abs(netDiff))} ${netDiff > 0 ? "more" : "less"}, so a line may be missing or misread.`,
+    };
+  } else if (grossDiff !== null && grossDiff !== 0) {
+    check = { ok: false, text: `The invoice total with VAT is ${money(printedGross)}. Check the VAT amount.` };
+  } else if (netDiff === 0 || grossDiff === 0) {
+    check = { ok: true, text: "Matches the invoice." };
+  }
+
   return (
-    <div className="space-y-2 border-t border-gray-100 bg-gray-50/60 px-4 py-3 sm:px-5">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-sm font-medium text-gray-600">Total</span>
-        <span className="text-lg font-bold tabular-nums">{money(total)}</span>
-      </div>
-      {target !== null && diff !== null ? (
-        diff === 0 ? (
-          <p className="flex items-start gap-1.5 text-sm text-brand-800">
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
-            <span>
-              Matches the invoice ({money(target)} before VAT{gross !== null ? `, ${money(gross)} with VAT` : ""}).
-            </span>
-          </p>
-        ) : (
-          <p className="flex items-start gap-1.5 text-sm text-amber-900">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            <span>
-              The invoice says {money(target)} before VAT. These lines come to {money(Math.abs(diff))} {diff > 0 ? "more" : "less"}, so a line may be
-              missing or misread.
-            </span>
-          </p>
-        )
-      ) : gross !== null ? (
-        <p className="text-sm text-gray-500">Invoice total with VAT: {money(gross)}. Prices here are before VAT.</p>
-      ) : null}
+    <div className="border-t border-gray-100 bg-gray-50/60 px-4 py-3 sm:px-5">
+      <dl className="ml-auto max-w-xs space-y-1.5 text-sm">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-gray-600">Before VAT</dt>
+          <dd className="tabular-nums">{money(total)}</dd>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-gray-600">
+            <label htmlFor="invoice-vat">VAT</label>
+          </dt>
+          <dd>
+            <Input
+              id="invoice-vat"
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              placeholder="0.00"
+              value={vat}
+              onChange={(e) => onVat(e.target.value)}
+              onBlur={() => vat.trim() && onVat(priceText(vat))}
+              className="h-10! w-28 text-right tabular-nums"
+            />
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-2">
+          <dt className="font-semibold text-gray-900">Total with VAT</dt>
+          <dd className="text-lg font-bold tabular-nums">{money(gross)}</dd>
+        </div>
+      </dl>
+      {check && (
+        <p className={clsx("mt-2 flex items-start gap-1.5 text-sm", check.ok ? "text-brand-800" : "text-amber-900")}>
+          {check.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
+          <span>{check.text}</span>
+        </p>
+      )}
     </div>
   );
 }

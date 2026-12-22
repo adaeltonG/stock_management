@@ -8,6 +8,12 @@ export const qty = (v: unknown) => num(v).toLocaleString(undefined, { maximumFra
 export const money = (v: unknown) =>
   num(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** A price for an input box: "17.80" rather than "17.8"; prices with more decimals (0.925) keep them. */
+export const priceText = (v: unknown) => {
+  const n = num(v);
+  return Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 ? n.toFixed(2) : String(n);
+};
+
 export const date = (v: string | Date | null | undefined) =>
   v ? new Date(v).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "";
 
