@@ -122,45 +122,47 @@ function Deliveries() {
         }
       />
       <Card>
-        <div className="space-y-3 border-b border-gray-100 p-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-            <Input
-              type="search"
-              value={f.q}
-              onChange={(e) => update({ q: e.target.value })}
-              placeholder="Search invoice number, supplier or a product on the delivery"
-              aria-label="Search deliveries"
-              className="pl-9"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-            <Select className="sm:w-auto" value={f.period} onChange={(e) => update({ period: e.target.value })} aria-label="Date it arrived">
-              {Object.entries(PERIODS).map(([v, label]) => (
-                <option key={v} value={v}>
-                  {v === "" ? "Any date" : label}
-                </option>
-              ))}
-            </Select>
-            <Select className="sm:w-auto" value={f.supplierId} onChange={(e) => update({ supplierId: e.target.value })} aria-label="Supplier">
-              <option value="">All suppliers</option>
-              {sups?.suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-            <Select className="sm:w-auto" value={f.status} onChange={(e) => update({ status: e.target.value })} aria-label="Status">
-              <option value="">Any status</option>
-              <option value="WAITING">Waiting for approval</option>
-              <option value="DRAFT">Drafts (not yet in stock)</option>
-              <option value="POSTED">Added to stock</option>
-            </Select>
-            <Select className="sm:w-auto" value={f.source} onChange={(e) => update({ source: e.target.value })} aria-label="How it was entered">
-              <option value="">All entries</option>
-              <option value="INVOICE_SCAN">Scanned invoices</option>
-              <option value="MANUAL">Entered manually</option>
-            </Select>
+        <div className="space-y-3 border-b border-gray-100 p-4 short:space-y-2 short:p-3">
+          <div className="space-y-3 short:space-y-2 xl:flex xl:items-center xl:gap-2 xl:space-y-0!">
+            <div className="relative xl:min-w-0 xl:flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+              <Input
+                type="search"
+                value={f.q}
+                onChange={(e) => update({ q: e.target.value })}
+                placeholder="Search invoice number, supplier or a product on the delivery"
+                aria-label="Search deliveries"
+                className="pl-9"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center xl:flex-nowrap">
+              <Select className="sm:w-auto xl:w-44 xl:shrink-0" value={f.period} onChange={(e) => update({ period: e.target.value })} aria-label="Date it arrived">
+                {Object.entries(PERIODS).map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {v === "" ? "Any date" : label}
+                  </option>
+                ))}
+              </Select>
+              <Select className="sm:w-auto xl:w-44 xl:shrink-0" value={f.supplierId} onChange={(e) => update({ supplierId: e.target.value })} aria-label="Supplier">
+                <option value="">All suppliers</option>
+                {sups?.suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+              <Select className="sm:w-auto xl:w-44 xl:shrink-0" value={f.status} onChange={(e) => update({ status: e.target.value })} aria-label="Status">
+                <option value="">Any status</option>
+                <option value="WAITING">Waiting for approval</option>
+                <option value="DRAFT">Drafts (not yet in stock)</option>
+                <option value="POSTED">Added to stock</option>
+              </Select>
+              <Select className="sm:w-auto xl:w-44 xl:shrink-0" value={f.source} onChange={(e) => update({ source: e.target.value })} aria-label="How it was entered">
+                <option value="">All entries</option>
+                <option value="INVOICE_SCAN">Scanned invoices</option>
+                <option value="MANUAL">Entered manually</option>
+              </Select>
+            </div>
           </div>
           {f.period === "custom" && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
@@ -230,11 +232,11 @@ function Deliveries() {
                             alt=""
                             loading="lazy"
                             decoding="async"
-                            className="h-12 w-9 max-w-none object-cover object-top"
+                            className="h-12 w-9 max-w-none object-cover object-top short:h-10 short:w-[30px]"
                           />
                         </button>
                       ) : (
-                        <span className="flex h-12 w-9 items-center justify-center rounded border border-dashed border-gray-200 text-gray-300" title="Entered manually, no photo">
+                        <span className="flex h-12 w-9 short:h-10 short:w-[30px] items-center justify-center rounded border border-dashed border-gray-200 text-gray-300" title="Entered manually, no photo">
                           <FileText className="size-4" />
                         </span>
                       )}

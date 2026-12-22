@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Laptop screens with little height (a 15" laptop is ~650px tall in the browser): tighter spacing.
+   Mouse/trackpad only, so iPads and phones keep their big touch targets. */
+@custom-variant short (@media (max-height: 820px) and (pointer: fine));
+
 /*
  * "Stockroom ledger" look: warm paper, hairline rules, forest green used sparingly,
  * IBM Plex Sans for text and Plex Mono for codes and figures.

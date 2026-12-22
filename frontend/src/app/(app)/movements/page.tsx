@@ -55,6 +55,7 @@ export default function MovementsPage() {
                   <th>When</th>
                   <th>Item</th>
                   <th>Type</th>
+                  <th className="hidden sm:table-cell">Unit</th>
                   <th className="text-right">Change</th>
                   <th className="hidden text-right sm:table-cell">Balance</th>
                   <th className="hidden md:table-cell">By</th>
@@ -74,9 +75,16 @@ export default function MovementsPage() {
                     <td>
                       <Badge color={m.type === "IN" ? "green" : m.type === "OUT" ? "amber" : "blue"}>{movementLabel[m.type]}</Badge>
                     </td>
-                    <td className={`text-right font-semibold tabular-nums ${num(m.quantity) < 0 ? "text-red-600" : "text-brand-700"}`}>
+                    <td className="hidden sm:table-cell">
+                      <div className="text-gray-900">{m.item?.unit}</div>
+                      {(m.item?.packs?.length ?? 0) > 0 && (
+                        <div className="text-xs whitespace-nowrap text-gray-500">{m.item!.packs!.map((p) => p.name).join(" · ")}</div>
+                      )}
+                    </td>
+                    <td className={`whitespace-nowrap text-right font-semibold tabular-nums ${num(m.quantity) < 0 ? "text-red-600" : "text-brand-700"}`}>
                       {num(m.quantity) > 0 ? "+" : ""}
-                      {qty(m.quantity)} <span className="text-xs font-normal text-gray-400">{m.item?.unit}</span>
+                      {qty(m.quantity)}
+                      <span className="text-xs font-normal text-gray-400 sm:hidden"> {m.item?.unit}</span>
                     </td>
                     <td className="hidden text-right tabular-nums sm:table-cell">{qty(m.quantityAfter)}</td>
                     <td className="hidden text-gray-600 md:table-cell">{m.user?.name ?? "—"}</td>

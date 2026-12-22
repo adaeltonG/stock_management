@@ -132,11 +132,11 @@ export default function ItemsPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="hidden text-gray-600 md:table-cell">{i.category?.name ?? "—"}</td>
+                      <td className="hidden whitespace-nowrap text-gray-600 md:table-cell">{i.category?.name ?? "—"}</td>
                       <td className="hidden sm:table-cell">
                         <div className="text-gray-900">{i.unit}</div>
                         {(i.packs?.length ?? 0) > 0 && (
-                          <div className="text-xs text-gray-500">{i.packs!.map((p) => p.name).join(" · ")}</div>
+                          <div className="text-xs whitespace-nowrap text-gray-500">{i.packs!.map((p) => p.name).join(" · ")}</div>
                         )}
                       </td>
                       <td className="text-right">
@@ -153,7 +153,7 @@ export default function ItemsPage() {
                       <td className="hidden text-right tabular-nums text-gray-600 sm:table-cell">{num(i.reorderLevel) ? qty(i.reorderLevel) : "—"}</td>
                       <td className="hidden text-right tabular-nums text-gray-600 lg:table-cell">
                         {money(i.costPrice)}
-                        <div className="text-xs text-gray-400">per {i.unit}</div>
+                        <div className="text-xs whitespace-nowrap text-gray-400">per {i.unit}</div>
                       </td>
                       <td className="hidden text-right tabular-nums lg:table-cell">{money(q * num(i.costPrice))}</td>
                     </tr>

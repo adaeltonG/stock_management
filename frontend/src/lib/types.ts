@@ -78,7 +78,7 @@ export interface Movement {
   reason: string | null;
   reference: string | null;
   createdAt: string;
-  item?: { id: string; name: string; sku?: string; unit: string; image?: string | null };
+  item?: { id: string; name: string; sku?: string; unit: string; image?: string | null; packs?: { name: string; size: string }[] };
   user?: { id?: string; name: string } | null;
 }
 

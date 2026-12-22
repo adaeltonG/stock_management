@@ -89,10 +89,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   const nav = (
-    <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 pt-2">
+    <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 pt-2 short:gap-3 short:pt-1">
       {groups.map((g) => (
         <div key={g.group}>
-          <p className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">{g.group}</p>
+          <p className="px-3 pb-1.5 short:pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">{g.group}</p>
           <div className="flex flex-col gap-0.5">
             {g.items.map(({ href, label, icon: Icon }) => {
               const active = isActive(href);
@@ -102,7 +102,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   href={href}
                   aria-current={active ? "page" : undefined}
                   className={clsx(
-                    "relative flex items-center gap-3 rounded-md px-3 py-2.5 text-[15px] transition-colors",
+                    "relative flex items-center gap-3 rounded-md px-3 py-2.5 text-[15px] transition-colors short:py-1.5 short:text-sm",
                     active
                       ? "bg-white font-medium text-gray-900 ring-1 ring-gray-200"
                       : "text-gray-600 hover:bg-gray-200/50 hover:text-gray-900",
@@ -129,27 +129,25 @@ export function Shell({ children }: { children: ReactNode }) {
     .toUpperCase();
 
   const userBox = (
-    <div className="border-t border-gray-200 p-3">
-      <div className="flex items-center gap-3 px-3 py-2">
+    <div className="border-t border-gray-200 p-3 short:py-2">
+      <div className="flex items-center gap-3 pl-2">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-semibold text-gray-700">{initials}</span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-gray-900">{user.name}</p>
           <p className="text-xs text-gray-500">{user.role.charAt(0) + user.role.slice(1).toLowerCase()}</p>
         </div>
-      </div>
-      <div className="mt-1 flex gap-1">
-        <Link href="/account" className="flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm text-gray-600 hover:bg-gray-200/50 hover:text-gray-900">
-          <KeyRound className="size-4" strokeWidth={1.75} /> Account
+        <Link href="/account" title="Account" aria-label="Account" className="rounded-md p-2 text-gray-500 hover:bg-gray-200/50 hover:text-gray-900">
+          <KeyRound className="size-[18px]" strokeWidth={1.75} />
         </Link>
-        <button onClick={logout} className="flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm text-gray-600 hover:bg-gray-200/50 hover:text-gray-900">
-          <LogOut className="size-4" strokeWidth={1.75} /> Sign out
+        <button onClick={logout} title="Sign out" aria-label="Sign out" className="rounded-md p-2 text-gray-500 hover:bg-gray-200/50 hover:text-gray-900">
+          <LogOut className="size-[18px]" strokeWidth={1.75} />
         </button>
       </div>
     </div>
   );
 
   const brand = (
-    <div className="flex items-center gap-2.5 px-6 pb-4 pt-6">
+    <div className="flex items-center gap-2.5 px-6 pb-4 pt-6 short:pb-3 short:pt-4">
       <Mark className="size-7" />
       <span className="text-[17px] font-semibold tracking-[-0.02em] text-gray-900">
         Stock <span className="font-normal text-gray-500">Manager</span>
@@ -165,10 +163,13 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <BuildingProvider fallback={spinner}>
-      <div className="min-h-screen lg:pl-64 print:pl-0">
+      <div className="min-h-screen lg:pl-60 print:pl-0">
         {/* Desktop / iPad landscape sidebar */}
-        <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-gray-200 bg-[#efece4] lg:flex">
+        <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-gray-200 bg-[#efece4] lg:flex">
           {brand}
+          <div className="px-3 pb-4 short:pb-3">
+            <BuildingSwitcher compact wide />
+          </div>
           {nav}
           {userBox}
         </aside>
@@ -202,13 +203,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-
-        {/* Desktop: building switcher, centred above every page */}
-        <div className="no-print sticky top-0 z-20 hidden h-14 items-center justify-center border-b border-gray-200 bg-(--paper)/90 backdrop-blur lg:flex">
-          <BuildingSwitcher />
-        </div>
-
-        <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:px-10 lg:py-9 print:max-w-none print:p-0">
+        <main className="mx-auto max-w-[1600px] p-4 sm:p-6 lg:px-8 lg:py-7 lg:short:py-5 print:max-w-none print:p-0">
           <BuildingScope>{children}</BuildingScope>
         </main>
       </div>

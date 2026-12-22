@@ -40,7 +40,16 @@ movementsRouter.get("/", async (req, res) => {
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: {
-        item: { select: { id: true, name: true, sku: true, unit: true, imagePath: true } },
+        item: {
+          select: {
+            id: true,
+            name: true,
+            sku: true,
+            unit: true,
+            imagePath: true,
+            packs: { orderBy: [{ sortOrder: "asc" }, { size: "asc" }], select: { name: true, size: true } },
+          },
+        },
         user: { select: { id: true, name: true } },
       },
     }),
@@ -49,7 +58,7 @@ movementsRouter.get("/", async (req, res) => {
   res.json({
     movements: movements.map(({ item, ...m }) => ({
       ...m,
-      item: { id: item.id, name: item.name, sku: item.sku, unit: item.unit, image: item.imagePath ? item.imagePath.replace(/\.[^.]+$/, "").split("-").pop() : null },
+      item: { id: item.id, name: item.name, sku: item.sku, unit: item.unit, packs: item.packs, image: item.imagePath ? item.imagePath.replace(/\.[^.]+$/, "").split("-").pop() : null },
     })),
     total,
     page,

@@ -16,8 +16,8 @@ const variants: Record<Variant, string> = {
 };
 const sizes: Record<Size, string> = {
   sm: "h-9 px-3 text-sm gap-1.5",
-  md: "h-11 px-4 text-sm gap-2",
-  lg: "h-12 px-5 text-base gap-2",
+  md: "h-11 short:h-9 px-4 text-sm gap-2",
+  lg: "h-12 short:h-10 px-5 text-base gap-2",
   xl: "h-16 px-6 text-lg gap-3",
 };
 
@@ -54,12 +54,12 @@ const fieldBase =
   "rounded-md border border-gray-300 bg-white px-3 text-gray-900 placeholder:text-gray-400 hover:border-gray-400 focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/15 disabled:bg-gray-50";
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={clsx(fieldBase, width(className), "h-11", className)} />;
+  return <input {...props} className={clsx(fieldBase, width(className), "h-11 short:h-9", className)} />;
 }
 
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select {...props} className={clsx(fieldBase, width(className), "h-11 pr-8", className)}>
+    <select {...props} className={clsx(fieldBase, width(className), "h-11 short:h-9 pr-8", className)}>
       {children}
     </select>
   );
@@ -86,9 +86,9 @@ export function Card({ children, className }: { children: ReactNode; className?:
 /** `flush`: no rule underneath, for pages that put tabs right below the header. */
 export function PageHeader({ title, subtitle, actions, flush }: { title: string; subtitle?: ReactNode; actions?: ReactNode; flush?: boolean }) {
   return (
-    <div className={clsx("flex flex-wrap items-end justify-between gap-4", flush ? "mb-4" : "mb-7 border-b border-gray-200 pb-5")}>
+    <div className={clsx("flex flex-wrap items-end justify-between gap-4", flush ? "mb-4" : "mb-6 border-b border-gray-200 pb-4 short:mb-4 short:pb-3")}>
       <div>
-        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-gray-900">{title}</h1>
+        <h1 className="text-[26px] short:text-[22px] font-semibold leading-tight tracking-[-0.02em] text-gray-900">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-gray-500">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -185,7 +185,7 @@ export function Modal({
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={clsx("overflow-x-auto", className)}>
-      <table className="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-[12px] [&_th]:font-medium [&_th]:text-gray-500 [&_thead]:border-b [&_thead]:border-gray-200 [&_thead]:bg-gray-50/70 [&_tbody_tr]:border-b [&_tbody_tr]:border-gray-100 [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-gray-50/60">
+      <table className="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 short:[&_td]:py-2 [&_th]:px-4 [&_th]:py-2.5 short:[&_th]:py-2 [&_th]:text-[12px] [&_th]:font-medium [&_th]:text-gray-500 [&_thead]:border-b [&_thead]:border-gray-200 [&_thead]:bg-gray-50/70 [&_tbody_tr]:border-b [&_tbody_tr]:border-gray-100 [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-gray-50/60">
         {children}
       </table>
     </div>
