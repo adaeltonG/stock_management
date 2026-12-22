@@ -125,9 +125,9 @@ function PostedEntry({ entry }: { entry: StockEntry }) {
           </Table>
           {entry.notes && <p className="whitespace-pre-line border-t border-gray-100 p-4 text-sm text-gray-600">{entry.notes}</p>}
         </Card>
-        {/* Below the lines on smaller screens; beside them on wide ones only while open. */}
+        {/* Always on phones and tablets; on laptops and desktops only once "Invoice photo" is pressed. */}
         {hasPhoto && (
-          <div className={photo.open ? undefined : "xl:hidden"}>
+          <div className={photo.open ? undefined : "lg:hidden"}>
             <InvoicePanel entry={entry} />
           </div>
         )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import clsx from "clsx";
 import { AlertTriangle, CheckCircle2, ChevronDown, FileText, ImageIcon, PanelRightClose, PanelRightOpen, Plus, Send, Sparkles, Trash2 } from "lucide-react";
@@ -37,33 +37,19 @@ let keySeq = 0;
 const newLine = (): Line => ({ key: `n${keySeq++}`, item: null, description: "", quantity: "", unitCost: "", packSize: 1, flagged: false });
 
 /** Pack sizes a line can be counted in: singles, the item's packs, and whatever the invoice said. */
-/** Screens wide enough to show the invoice photo beside the lines and still keep each line on one row. */
-const ROOM_FOR_PHOTO = "(min-width: 1536px)";
-
-function useRoomForPhoto() {
-  return useSyncExternalStore(
-    (onChange) => {
-      const media = window.matchMedia(ROOM_FOR_PHOTO);
-      media.addEventListener("change", onChange);
-      return () => media.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(ROOM_FOR_PHOTO).matches,
-    () => false,
-  );
-}
-
-/** Whether the invoice photo panel shows beside the lines: open on big screens, folded on laptops, until toggled. */
+/**
+ * Whether the invoice photo panel is shown. On laptops and desktops it starts folded away behind
+ * the "Invoice photo" button so the lines get the full width; phones and tablets always show it.
+ */
 export function usePhotoFold(hasPhoto: boolean) {
-  const roomForPhoto = useRoomForPhoto();
-  const [choice, setChoice] = useState<boolean | null>(null);
-  const open = hasPhoto && (choice ?? roomForPhoto);
-  return { open, toggle: () => setChoice(!open) };
+  const [open, setOpen] = useState(false);
+  return { open: hasPhoto && open, toggle: () => setOpen((o) => !o) };
 }
 
-/** Shows or hides the invoice photo panel; only on screens where the panel sits beside the lines. */
+/** Shows or hides the invoice photo panel (laptop and desktop screens). */
 export function PhotoToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
-    <Button size="sm" variant={open ? "outline" : "secondary"} className="hidden xl:inline-flex" onClick={onToggle} aria-pressed={open}>
+    <Button size="sm" variant={open ? "outline" : "secondary"} className="hidden lg:inline-flex" onClick={onToggle} aria-pressed={open}>
       {open ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
       {open ? "Hide invoice photo" : "Invoice photo"}
     </Button>
@@ -276,7 +262,7 @@ export function EntryEditor({
         </Card>
 
         <Card>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-t-lg border-b border-gray-100 bg-white px-4 py-3 sm:px-5 xl:sticky xl:top-0 xl:z-10">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-t-lg border-b border-gray-100 bg-white px-4 py-3 sm:px-5 lg:sticky lg:top-0 lg:z-10">
             <div>
               <h2 className="font-semibold">Items received</h2>
             </div>
@@ -368,7 +354,7 @@ export function EntryEditor({
       </div>
 
       {entry && photoOpen && (
-        <div className="hidden xl:block">
+        <div className="hidden lg:block">
           <InvoicePanel entry={entry} />
         </div>
       )}
@@ -579,7 +565,7 @@ function InvoiceTotals({ total, vat, onVat, entry }: { total: number; vat: strin
 function InvoiceThumb({ entry }: { entry: StockEntry }) {
   const src = withBase(`/api/stock-entries/${entry.id}/image`);
   return (
-    <a href={src} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-2 pr-4 active:bg-gray-50 xl:hidden">
+    <a href={src} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-2 pr-4 active:bg-gray-50 lg:hidden">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="" className="size-14 rounded object-cover object-top" />
       <span className="min-w-0 flex-1">
@@ -593,7 +579,7 @@ function InvoiceThumb({ entry }: { entry: StockEntry }) {
 export function InvoicePanel({ entry }: { entry: StockEntry }) {
   const [showText, setShowText] = useState(false);
   return (
-    <div className="space-y-4 xl:sticky xl:top-6">
+    <div className="space-y-4 lg:sticky lg:top-6">
       {entry.hasImage && (
         <Card className="overflow-hidden">
           <a href={withBase(`/api/stock-entries/${entry.id}/image`)} target="_blank" rel="noreferrer">

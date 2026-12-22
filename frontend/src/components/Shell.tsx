@@ -19,6 +19,8 @@ import {
   X,
   KeyRound,
   Smartphone,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import useSWR from "swr";
 import { ENTRIES_CHANGED } from "@/lib/api";
@@ -27,6 +29,7 @@ import type { Role } from "@/lib/types";
 import { Spinner } from "./ui";
 import { Mark } from "./Mark";
 import { BuildingSwitcher } from "./BuildingSwitcher";
+import { useToast } from "./toast";
 import { BuildingProvider, BuildingScope, useBuilding } from "@/lib/building";
 
 type NavItem = { href: string; label: string; icon: typeof Package; min: Role };
@@ -59,11 +62,20 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
+const SIDEBAR_KEY = "stock_sidebar";
+
 export function Shell({ children }: { children: ReactNode }) {
   const { user, loading, logout, can } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  // Desktop sidebar folded to icons; remembered on this computer.
+  const [collapsed, setCollapsed] = useState(() => typeof window !== "undefined" && localStorage.getItem(SIDEBAR_KEY) === "collapsed");
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    localStorage.setItem(SIDEBAR_KEY, next ? "collapsed" : "open");
+    setCollapsed(next);
+  };
 
   useEffect(() => {
     if (!loading && !user) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
@@ -88,11 +100,16 @@ export function Shell({ children }: { children: ReactNode }) {
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter((n) => can(n.min)) })).filter((g) => g.items.length);
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
-  const nav = (
-    <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 pt-2 short:gap-3 short:pt-1">
-      {groups.map((g) => (
+  /** The menu; `rail` is the collapsed desktop sidebar: icons only, names on hover. */
+  const navFor = (rail: boolean) => (
+    <nav className={clsx("flex flex-1 flex-col overflow-y-auto pt-2 short:pt-1", rail ? "gap-2 px-2" : "gap-5 px-3 short:gap-3")}>
+      {groups.map((g, gi) => (
         <div key={g.group}>
-          <p className="px-3 pb-1.5 short:pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">{g.group}</p>
+          {rail ? (
+            gi > 0 && <div className="mx-2 mb-2 border-t border-gray-300/70" aria-hidden />
+          ) : (
+            <p className="px-3 pb-1.5 short:pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">{g.group}</p>
+          )}
           <div className="flex flex-col gap-0.5">
             {g.items.map(({ href, label, icon: Icon }) => {
               const active = isActive(href);
@@ -100,18 +117,20 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Link
                   key={href}
                   href={href}
+                  title={rail ? label : undefined}
                   aria-current={active ? "page" : undefined}
                   className={clsx(
-                    "relative flex items-center gap-3 rounded-md px-3 py-2.5 text-[15px] transition-colors short:py-1.5 short:text-sm",
+                    "relative flex items-center rounded-md transition-colors",
+                    rail ? "justify-center py-2.5 short:py-2" : "gap-3 px-3 py-2.5 text-[15px] short:py-1.5 short:text-sm",
                     active
                       ? "bg-white font-medium text-gray-900 ring-1 ring-gray-200"
                       : "text-gray-600 hover:bg-gray-200/50 hover:text-gray-900",
                   )}
                 >
-                  {active && <span className="absolute inset-y-2 -left-3 w-[3px] rounded-r bg-brand-600" aria-hidden />}
+                  {active && <span className={clsx("absolute inset-y-2 w-[3px] rounded-r bg-brand-600", rail ? "-left-2" : "-left-3")} aria-hidden />}
                   <Icon className={clsx("size-[18px]", active ? "text-brand-700" : "text-gray-400")} strokeWidth={1.75} />
-                  {label}
-                  {href === "/stock-in" && <WaitingCount />}
+                  <span className={rail ? "sr-only" : undefined}>{label}</span>
+                  {href === "/stock-in" && <WaitingCount dot={rail} />}
                 </Link>
               );
             })}
@@ -128,21 +147,42 @@ export function Shell({ children }: { children: ReactNode }) {
     .join("")
     .toUpperCase();
 
+  const avatar = (
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-semibold text-gray-700" title={user.name}>
+      {initials}
+    </span>
+  );
+  const iconLink = "rounded-md p-2 text-gray-500 hover:bg-gray-200/50 hover:text-gray-900";
+  const accountLink = (
+    <Link href="/account" title="Account" aria-label="Account" className={iconLink}>
+      <KeyRound className="size-[18px]" strokeWidth={1.75} />
+    </Link>
+  );
+  const signOut = (
+    <button onClick={logout} title="Sign out" aria-label="Sign out" className={iconLink}>
+      <LogOut className="size-[18px]" strokeWidth={1.75} />
+    </button>
+  );
+
   const userBox = (
     <div className="border-t border-gray-200 p-3 short:py-2">
       <div className="flex items-center gap-3 pl-2">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-semibold text-gray-700">{initials}</span>
+        {avatar}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-gray-900">{user.name}</p>
           <p className="text-xs text-gray-500">{user.role.charAt(0) + user.role.slice(1).toLowerCase()}</p>
         </div>
-        <Link href="/account" title="Account" aria-label="Account" className="rounded-md p-2 text-gray-500 hover:bg-gray-200/50 hover:text-gray-900">
-          <KeyRound className="size-[18px]" strokeWidth={1.75} />
-        </Link>
-        <button onClick={logout} title="Sign out" aria-label="Sign out" className="rounded-md p-2 text-gray-500 hover:bg-gray-200/50 hover:text-gray-900">
-          <LogOut className="size-[18px]" strokeWidth={1.75} />
-        </button>
+        {accountLink}
+        {signOut}
       </div>
+    </div>
+  );
+
+  const railUserBox = (
+    <div className="flex flex-col items-center gap-1 border-t border-gray-200 px-2 py-3 short:py-2">
+      {avatar}
+      {accountLink}
+      {signOut}
     </div>
   );
 
@@ -161,17 +201,45 @@ export function Shell({ children }: { children: ReactNode }) {
     </div>
   );
 
+  const railButton = "rounded-md p-2 text-gray-500 hover:bg-gray-200/60 hover:text-gray-900";
+
   return (
     <BuildingProvider fallback={spinner}>
-      <div className="min-h-screen lg:pl-60 print:pl-0">
-        {/* Desktop / iPad landscape sidebar */}
-        <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-gray-200 bg-[#efece4] lg:flex">
-          {brand}
-          <div className="px-3 pb-4 short:pb-3">
-            <BuildingSwitcher compact wide />
-          </div>
-          {nav}
-          {userBox}
+      <div className={clsx("min-h-screen print:pl-0", collapsed ? "lg:pl-16" : "lg:pl-60")}>
+        {/* Desktop / iPad landscape sidebar; folds to an icon rail to give pages more room */}
+        <aside
+          className={clsx(
+            "no-print fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-gray-200 bg-[#efece4] lg:flex",
+            collapsed ? "w-16" : "w-60",
+          )}
+        >
+          {collapsed ? (
+            <>
+              <div className="flex flex-col items-center gap-1 pb-3 pt-5 short:pt-4">
+                <Mark className="size-7" />
+                <button onClick={toggleCollapsed} title="Expand menu" aria-label="Expand menu" className={clsx(railButton, "mt-1")}>
+                  <PanelLeftOpen className="size-[18px]" strokeWidth={1.75} />
+                </button>
+              </div>
+              <RailBuildings />
+              {navFor(true)}
+              {railUserBox}
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-between pr-3">
+                {brand}
+                <button onClick={toggleCollapsed} title="Collapse menu" aria-label="Collapse menu" className={railButton}>
+                  <PanelLeftClose className="size-[18px]" strokeWidth={1.75} />
+                </button>
+              </div>
+              <div className="px-3 pb-4 short:pb-3">
+                <BuildingSwitcher compact wide />
+              </div>
+              {navFor(false)}
+              {userBox}
+            </>
+          )}
         </aside>
 
         {/* Mobile / iPad portrait top bar */}
@@ -197,7 +265,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <X className="size-6" />
                 </button>
               </div>
-              {nav}
+              {navFor(false)}
               {userBox}
             </aside>
           </div>
@@ -211,8 +279,50 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Building switcher for the collapsed sidebar: one small button per building, full name on hover. */
+function RailBuildings() {
+  const { building, buildings, locked, colorOf, setBuilding } = useBuilding();
+  const toast = useToast();
+  const list = locked || buildings.length < 2 ? [building] : buildings;
+  return (
+    <div role="radiogroup" aria-label="Building" className="flex flex-col items-center gap-1 px-2 pb-3">
+      {list.map((b) => {
+        const active = b.id === building.id;
+        return (
+          <button
+            key={b.id}
+            role="radio"
+            aria-checked={active}
+            aria-label={b.name}
+            title={b.name}
+            onClick={() => {
+              if (active) return;
+              setBuilding(b.id);
+              toast(`Switched to ${b.name}`);
+            }}
+            className={clsx(
+              "flex h-8 w-11 items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition",
+              active ? "bg-gray-900 text-white" : "bg-white text-gray-600 ring-1 ring-gray-300 hover:bg-gray-100",
+            )}
+          >
+            <span className="size-1.5 rounded-full" style={{ background: colorOf(b.id) }} aria-hidden />
+            {shortName(b.name)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** "AI Center" → "AC", "The Tower" → "TO": two letters that tell buildings apart in the narrow rail. */
+function shortName(name: string) {
+  const words = name.split(/\s+/).filter((w) => w && !/^(the|a|an)$/i.test(w));
+  const letters = words.length > 1 ? words.map((w) => w[0]).join("") : (words[0] ?? name).slice(0, 2);
+  return letters.slice(0, 2).toUpperCase();
+}
+
 /** Deliveries sent by staff that wait for a manager, shown next to "Deliveries". */
-function WaitingCount() {
+function WaitingCount({ dot }: { dot?: boolean }) {
   const { building } = useBuilding();
   // The building id in the key keeps each building's count apart; the API ignores it.
   const { data, mutate } = useSWR<{ total: number }>(`/stock-entries?status=WAITING&pageSize=1&b=${building.id}`, { refreshInterval: 60_000 });
@@ -222,6 +332,13 @@ function WaitingCount() {
     return () => window.removeEventListener(ENTRIES_CHANGED, refresh);
   }, [mutate]);
   if (!data?.total) return null;
+  if (dot) {
+    return (
+      <span className="absolute right-1 top-1 min-w-4 rounded-full bg-amber-500 px-1 text-center text-[10px] font-semibold leading-4 text-white tabular-nums" aria-label={`${data.total} waiting for approval`}>
+        {data.total}
+      </span>
+    );
+  }
   return (
     <span className="ml-auto rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900 tabular-nums" aria-label={`${data.total} waiting for approval`}>
       {data.total}
