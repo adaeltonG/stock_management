@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { param } from "../lib/http.js";
+import { onlySent, param } from "../lib/http.js";
 import { requireRole } from "../middleware/auth.js";
 
 /** Categories and suppliers: everyone can read, managers can change. */
@@ -68,7 +68,7 @@ suppliersRouter.post("/", requireRole("MANAGER"), async (req, res) => {
 suppliersRouter.patch("/:id", requireRole("MANAGER"), async (req, res) => {
   const supplier = await prisma.supplier.update({
     where: { id: param(req, "id") },
-    data: supplierSchema.partial().parse(req.body),
+    data: onlySent(supplierSchema.partial().parse(req.body), req.body),
   });
   res.json({ supplier });
 });

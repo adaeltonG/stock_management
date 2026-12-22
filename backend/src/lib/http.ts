@@ -38,6 +38,15 @@ export function qDate(req: Request, key: string, endOfDay = false): Date | undef
   return d;
 }
 
+/**
+ * Zod 4 fills in defaults even for fields a .partial() schema leaves out, so an update that sends
+ * one field would reset the others. Keep only the fields the request actually sent.
+ */
+export function onlySent<T extends object>(parsed: T, body: unknown): Partial<T> {
+  const sent = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  return Object.fromEntries(Object.entries(parsed).filter(([k]) => k in sent)) as Partial<T>;
+}
+
 export function param(req: Request, key: string): string {
   const v = req.params[key];
   return Array.isArray(v) ? v[0] : String(v);

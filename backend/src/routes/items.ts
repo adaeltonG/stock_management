@@ -7,7 +7,7 @@ import { config } from "../config.js";
 import { imageUpload } from "../lib/upload.js";
 import { z } from "zod";
 import { prisma, Prisma } from "../db.js";
-import { badRequest, notFound, param, q, qInt } from "../lib/http.js";
+import { badRequest, notFound, onlySent, param, q, qInt } from "../lib/http.js";
 import { applyMovement, ensureStocks, nextSku, round3, stockOf } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
 import { bid } from "../middleware/building.js";
@@ -195,7 +195,7 @@ itemsRouter.post("/", requireRole("MANAGER"), async (req, res) => {
 });
 
 itemsRouter.patch("/:id", requireRole("MANAGER"), async (req, res) => {
-  const { reorderLevel, packs, ...data } = itemSchema.partial().parse(req.body);
+  const { reorderLevel, packs, ...data } = onlySent(itemSchema.partial().parse(req.body), req.body);
   if (data.sku === null) delete data.sku; // SKU cannot be cleared
   const id = param(req, "id");
   const item = await prisma.$transaction(async (tx) => {

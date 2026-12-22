@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import { config } from "../config.js";
 import { prisma, Prisma } from "../db.js";
-import { badRequest, forbidden, notFound, param, q, qDate, qInt } from "../lib/http.js";
+import { badRequest, forbidden, notFound, onlySent, param, q, qDate, qInt } from "../lib/http.js";
 import { imageUpload as upload } from "../lib/upload.js";
 import { applyMovement, round2 } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
@@ -234,7 +234,7 @@ stockEntriesRouter.post("/", requireRole("MANAGER"), async (req, res) => {
 
 stockEntriesRouter.patch("/:id", async (req, res) => {
   const id = param(req, "id");
-  const body = entrySchema.partial().parse(req.body);
+  const body = onlySent(entrySchema.partial().parse(req.body), req.body);
   const entry = await prisma.$transaction(async (tx) => {
     const existing = await tx.stockEntry.findUnique({ where: { id } });
     if (!existing) throw notFound("Stock entry");
