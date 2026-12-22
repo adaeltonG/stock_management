@@ -85,7 +85,6 @@ export default function ImportPage() {
       </Link>
       <PageHeader
         title="Import items"
-        subtitle="Add or update many items at once from Excel, CSV or Google Sheets."
         actions={
           <a href={withBase("/api/imports/template")}>
             <Button variant="outline">

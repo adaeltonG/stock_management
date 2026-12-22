@@ -90,7 +90,6 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
             <StatTile
               label="Average used per month"
               value={m(data.kpis.avgMonthlyUsed)}
-              hint="Cost of stock taken out, full months"
               icon={<CalendarRange className="size-5" />}
             />
             <StatTile label={`Used, last ${months} months`} value={m(data.kpis.usedTotal)} icon={<ArrowUpFromLine className="size-5" />} />
@@ -107,8 +106,7 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
           <div className="grid gap-6 xl:grid-cols-3">
             <ChartCard
               className="xl:col-span-2"
-              title="Monthly usage"
-              subtitle="Cost of stock taken out each month. The current month is shown lighter while it's still running."
+              title="Monthly usage cost"
             >
               <Legend
                 items={[
@@ -127,7 +125,7 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
               />
             </ChartCard>
 
-            <ChartCard title="Where the money goes" subtitle="Usage cost by category">
+            <ChartCard title="Usage cost by category">
               <DonutChart label="Usage cost by category" data={data.usageByCategory} format={m} centerLabel="Total used" />
             </ChartCard>
           </div>
@@ -135,8 +133,7 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
           <div className="grid gap-6 xl:grid-cols-3">
             <ChartCard
               className="xl:col-span-2"
-              title="Most consumed items"
-              subtitle={`Top 10 by cost, last ${months} months`}
+              title="Top 10 items by usage cost"
               action={
                 <button onClick={() => onOpenReport("usage")} className="no-print shrink-0 text-sm font-medium text-brand-700 hover:underline">
                   Full usage report
@@ -155,13 +152,13 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
               />
             </ChartCard>
 
-            <ChartCard title="Stock value by category" subtitle="What's on the shelves right now">
+            <ChartCard title="Stock value by category">
               <DonutChart label="Current stock value by category" data={data.stockByCategory} format={m} centerLabel="Stock value" />
             </ChartCard>
           </div>
 
           <div className="grid gap-6 xl:grid-cols-2">
-            <ChartCard title="Received vs used" subtitle="Cost of deliveries against cost of stock taken out, per month">
+            <ChartCard title="Received vs used, per month">
               <Legend
                 items={[
                   { name: "Received", color: BLUE },
@@ -182,7 +179,7 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
               />
             </ChartCard>
 
-            <ChartCard title="Busiest days" subtitle={`Usage cost by day of the week, last ${months} months`}>
+            <ChartCard title="Usage cost by weekday">
               <ColumnChart
                 label="Usage cost by day of week"
                 categories={WEEKDAYS.map((d) => dayName(d, "short"))}
@@ -195,8 +192,7 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
           </div>
 
           <ChartCard
-            title="Money sitting on the shelves"
-            subtitle={`Items in stock that nobody used in the last ${months} months, by value`}
+            title="Unused stock, by value"
           >
             {data.slowMovers.length === 0 ? (
               <p className="py-6 text-center text-sm text-gray-500">Every item in stock was used in this period.</p>
@@ -204,7 +200,7 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500">
+                    <tr className="border-b border-gray-200 whitespace-nowrap text-left text-xs uppercase tracking-wide text-gray-500">
                       <th className="py-2 pr-4 font-semibold">Item</th>
                       <th className="py-2 pr-4 text-right font-semibold">In stock</th>
                       <th className="py-2 pr-4 text-right font-semibold">Value</th>

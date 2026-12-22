@@ -78,7 +78,7 @@ export default function TakeStockPage() {
 
   return (
     <>
-      <PageHeader title="Take stock out" subtitle="Scan barcodes or search, set quantities, then confirm." />
+      <PageHeader title="Take stock out" />
 
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="space-y-4 lg:col-span-2">

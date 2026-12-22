@@ -13,7 +13,7 @@ import { useDialog } from "@/components/dialog";
 export default function SettingsPage() {
   return (
     <RequireRole min="MANAGER">
-      <PageHeader title="Settings" subtitle="Categories and suppliers" />
+      <PageHeader title="Settings" />
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="lg:col-span-2">
           <Categories />

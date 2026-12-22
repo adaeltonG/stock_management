@@ -38,7 +38,6 @@ export default function ItemsPage() {
     <>
       <PageHeader
         title="Items"
-        subtitle={data ? `${data.total} item${data.total === 1 ? "" : "s"}` : undefined}
         actions={
           can("MANAGER") && (
             <>
@@ -106,7 +105,7 @@ export default function ItemsPage() {
               <thead>
                 <tr>
                   <th>Item</th>
-                  <th className="hidden md:table-cell">Category</th>
+                  <th className="hidden md:table-cell lg:hidden xl:table-cell">Category</th>
                   <th className="hidden sm:table-cell">Unit</th>
                   <th className="text-right">In stock</th>
                   <th className="hidden text-right sm:table-cell">Reorder at</th>
@@ -120,7 +119,7 @@ export default function ItemsPage() {
                   const low = num(i.reorderLevel) > 0 && q <= num(i.reorderLevel);
                   return (
                     <tr key={i.id} onClick={() => router.push(`/items/${i.id}`)} className="cursor-pointer hover:bg-brand-50/50">
-                      <td>
+                      <td className="min-w-56">
                         <div className="flex items-center gap-3">
                           <ItemPhoto item={i} className="size-10 shrink-0 rounded-md" />
                           <div className="min-w-0">
@@ -132,7 +131,7 @@ export default function ItemsPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="hidden whitespace-nowrap text-gray-600 md:table-cell">{i.category?.name ?? "—"}</td>
+                      <td className="hidden whitespace-nowrap text-gray-600 md:table-cell lg:hidden xl:table-cell">{i.category?.name ?? "—"}</td>
                       <td className="hidden sm:table-cell">
                         <div className="text-gray-900">{i.unit}</div>
                         {(i.packs?.length ?? 0) > 0 && (

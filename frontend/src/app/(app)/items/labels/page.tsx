@@ -40,7 +40,6 @@ export default function LabelsPage() {
         </Link>
         <PageHeader
           title="Print barcode labels"
-          subtitle="Stick these on shelves or products so staff can scan them when taking stock."
           actions={
             <Button onClick={() => window.print()} disabled={labels.length === 0}>
               <Printer className="size-4" /> Print {labels.length} label{labels.length === 1 ? "" : "s"}

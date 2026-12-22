@@ -24,7 +24,6 @@ export default function StockTakesPage() {
     <>
       <PageHeader
         title="Stock take"
-        subtitle="Count what's on the shelves and correct the system."
         actions={
           can("MANAGER") && (
             <Button size="lg" onClick={() => setStarting(true)}>

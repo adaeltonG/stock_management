@@ -50,7 +50,6 @@ export default function StaffInvoicesPage() {
   return (
     <>
       <h1 className="text-xl font-semibold tracking-tight">Scan an invoice</h1>
-      <p className="mt-1 text-sm text-gray-500">Photograph the delivery invoice, check the lines, and send it to your manager to approve.</p>
 
       <div className="mt-4">
         {!preview ? (

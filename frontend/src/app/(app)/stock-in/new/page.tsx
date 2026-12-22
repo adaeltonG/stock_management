@@ -12,7 +12,7 @@ export default function NewStockInPage() {
       <Link href="/stock-in" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-gray-500 hover:text-brand-700">
         <ArrowLeft className="size-4" /> Stock in
       </Link>
-      <PageHeader title="Receive a delivery" subtitle="Enter what arrived. Stock is only updated when you press “Add to stock”." />
+      <PageHeader title="Receive a delivery" />
       <EntryEditor />
     </RequireRole>
   );

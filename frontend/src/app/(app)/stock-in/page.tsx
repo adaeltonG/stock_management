@@ -105,7 +105,6 @@ function Deliveries() {
     <RequireRole min="MANAGER">
       <PageHeader
         title="Stock in"
-        subtitle="Deliveries received from suppliers"
         actions={
           <>
             <Link href="/stock-in/scan">

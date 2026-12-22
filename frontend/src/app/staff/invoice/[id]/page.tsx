@@ -39,7 +39,6 @@ export default function StaffInvoicePage() {
       </div>
       {editable ? (
         <>
-          <p className="mb-4 text-sm text-gray-500">Fix anything read wrongly and pick the stock item for each line. Your manager adds it to stock.</p>
           <EntryEditor key={entry.id} entry={entry} suggestions={data.suggestions} mode="staff" />
         </>
       ) : (

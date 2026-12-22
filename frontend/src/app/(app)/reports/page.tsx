@@ -90,7 +90,6 @@ function DetailedReports() {
                 )}
               >
                 <span className="block font-semibold">{r.title}</span>
-                <span className="text-xs text-gray-500">{r.description}</span>
               </button>
             ))}
           </div>
@@ -266,7 +265,6 @@ export default function ReportsPage() {
       <PageHeader
         flush
         title="Reports"
-        subtitle={tab === "insights" ? "How your stock is used, at a glance." : "View on screen, or download as PDF or CSV (opens in Excel)."}
       />
       <div className="no-print mb-6 flex gap-1 border-b border-gray-200" role="tablist">
         {(

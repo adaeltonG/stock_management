@@ -39,34 +39,25 @@ export default function DashboardPage() {
   });
 
   const tiles = [
-    { label: "Active items", value: data.itemCount.toLocaleString(), note: "in the catalogue", href: "/items" },
-    { label: "Stock value", value: money(data.stockValue), note: "at cost price", href: can("MANAGER") ? "/reports" : undefined },
-    { label: "Low stock", value: String(data.lowStockCount), note: "at or below reorder level", href: "/items?status=low", warn: data.lowStockCount > 0 },
-    { label: "Out of stock", value: String(data.outOfStock), note: "nothing left", href: "/items?status=out", warn: data.outOfStock > 0 },
+    { label: "Active items", value: data.itemCount.toLocaleString(), href: "/items" },
+    { label: "Stock value", value: money(data.stockValue), href: can("MANAGER") ? "/reports" : undefined },
+    { label: "Low stock", value: String(data.lowStockCount), href: "/items?status=low", warn: data.lowStockCount > 0 },
+    { label: "Out of stock", value: String(data.outOfStock), href: "/items?status=out", warn: data.outOfStock > 0 },
   ];
 
   const actions = [
-    { href: "/take", label: "Take stock out", note: "Scan or search items", icon: ScanLine, min: "STAFF" as const },
-    { href: "/stock-in/new", label: "Receive delivery", note: "Enter a delivery by hand", icon: ArrowDownToLine, min: "MANAGER" as const },
-    { href: "/stock-in/scan", label: "Scan an invoice", note: "Photo to delivery draft", icon: Camera, min: "MANAGER" as const },
-    { href: "/stock-take", label: "Stock take", note: "Count what's on the shelves", icon: ClipboardCheck, min: "STAFF" as const },
+    { href: "/take", label: "Take stock out", icon: ScanLine, min: "STAFF" as const },
+    { href: "/stock-in/new", label: "Receive delivery", icon: ArrowDownToLine, min: "MANAGER" as const },
+    { href: "/stock-in/scan", label: "Scan an invoice", icon: Camera, min: "MANAGER" as const },
+    { href: "/stock-take", label: "Stock take", icon: ClipboardCheck, min: "STAFF" as const },
   ].filter((a) => can(a.min));
-
-  const today = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <>
-      <PageHeader
-        title="Overview"
-        subtitle={
-          <>
-            {today} · {data.movementsToday} movement{data.movementsToday === 1 ? "" : "s"} today
-          </>
-        }
-      />
+      <PageHeader title="Overview" />
 
       <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {actions.map(({ href, label, note, icon: Icon }, i) => (
+        {actions.map(({ href, label, icon: Icon }, i) => (
           <Link
             key={href}
             href={href}
@@ -87,7 +78,6 @@ export default function DashboardPage() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-semibold leading-tight">{label}</span>
-              <span className={clsx("mt-0.5 block truncate text-[13px]", i === 0 ? "text-brand-100" : "text-gray-500")}>{note}</span>
             </span>
             <ArrowRight className={clsx("size-4 shrink-0 transition group-hover:translate-x-0.5", i === 0 ? "text-brand-200" : "text-gray-300")} />
           </Link>
@@ -95,7 +85,7 @@ export default function DashboardPage() {
       </div>
 
       <Card className="mb-8 grid grid-cols-2 divide-gray-200 overflow-hidden max-lg:[&>*:nth-child(-n+2)]:border-b max-lg:[&>*:nth-child(odd)]:border-r lg:grid-cols-4 lg:divide-x">
-        {tiles.map(({ label, value, note, href, warn }) => {
+        {tiles.map(({ label, value, href, warn }) => {
           const body = (
             <div className="h-full px-5 py-4">
               <p className="flex items-center gap-2 text-[13px] text-gray-500">
@@ -103,7 +93,6 @@ export default function DashboardPage() {
                 {label}
               </p>
               <p className={clsx("mt-1.5 text-[28px] font-semibold leading-none tracking-[-0.02em]", warn ? "text-amber-800" : "text-gray-900")}>{value}</p>
-              <p className="mt-2 text-xs text-gray-400">{note}</p>
             </div>
           );
           return href ? (
@@ -137,8 +126,7 @@ export default function DashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="p-5 lg:col-span-2">
-          <h2 className="text-[15px] font-semibold">Stock used per day</h2>
-          <p className="mb-4 text-[13px] text-gray-500">Cost of stock taken out, last 30 days</p>
+          <h2 className="mb-4 text-[15px] font-semibold">Stock used per day, last 30 days</h2>
           <BarChart
             label="Cost of stock taken out per day, last 30 days"
             data={days.map((d) => ({

@@ -47,7 +47,7 @@ export default function ScanInvoicePage() {
       <Link href="/stock-in" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-gray-500 hover:text-brand-700">
         <ArrowLeft className="size-4" /> Stock in
       </Link>
-      <PageHeader title="Scan an invoice" subtitle="Take a clear photo of the invoice. We'll read the items and you can check them before anything changes." />
+      <PageHeader title="Scan an invoice" />
 
       <Card className="mx-auto max-w-2xl p-6">
         {!preview ? (

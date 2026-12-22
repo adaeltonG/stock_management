@@ -2,12 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import { api, errorMessage } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import { Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/toast";
 
 export default function AccountPage() {
-  const { user } = useAuth();
   const toast = useToast();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -36,7 +34,7 @@ export default function AccountPage() {
 
   return (
     <>
-      <PageHeader title="My account" subtitle={`${user?.name} · ${user?.email}`} />
+      <PageHeader title="My account" />
       <Card className="max-w-md p-6">
         <h2 className="mb-4 font-semibold">Change password</h2>
         <form onSubmit={submit} className="space-y-4">

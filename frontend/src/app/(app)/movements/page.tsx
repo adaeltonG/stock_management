@@ -25,7 +25,7 @@ export default function MovementsPage() {
 
   return (
     <RequireRole min="MANAGER">
-      <PageHeader title="Movements" subtitle="Every change to stock, newest first." />
+      <PageHeader title="Movements" />
       <Card>
         <div className="flex flex-wrap gap-3 border-b border-gray-100 p-4">
           <div className="relative min-w-56 flex-1">
@@ -58,15 +58,15 @@ export default function MovementsPage() {
                   <th className="hidden sm:table-cell">Unit</th>
                   <th className="text-right">Change</th>
                   <th className="hidden text-right sm:table-cell">Balance</th>
-                  <th className="hidden md:table-cell">By</th>
-                  <th className="hidden lg:table-cell">Reason / reference</th>
+                  <th className="hidden md:table-cell lg:hidden xl:table-cell">By</th>
+                  <th className="hidden xl:table-cell">Reason / reference</th>
                 </tr>
               </thead>
               <tbody>
                 {data.movements.map((m) => (
                   <tr key={m.id}>
                     <td className="whitespace-nowrap text-gray-600">{dateTime(m.createdAt)}</td>
-                    <td>
+                    <td className="min-w-48">
                       <Link href={`/items/${m.itemId}`} className="font-medium hover:text-brand-700">
                         {m.item?.name}
                       </Link>
@@ -87,8 +87,8 @@ export default function MovementsPage() {
                       <span className="text-xs font-normal text-gray-400 sm:hidden"> {m.item?.unit}</span>
                     </td>
                     <td className="hidden text-right tabular-nums sm:table-cell">{qty(m.quantityAfter)}</td>
-                    <td className="hidden text-gray-600 md:table-cell">{m.user?.name ?? "—"}</td>
-                    <td className="hidden text-gray-600 lg:table-cell">{[m.reason, m.reference].filter(Boolean).join(" · ")}</td>
+                    <td className="hidden whitespace-nowrap text-gray-600 md:table-cell lg:hidden xl:table-cell">{m.user?.name ?? "—"}</td>
+                    <td className="hidden text-gray-600 xl:table-cell">{[m.reason, m.reference].filter(Boolean).join(" · ")}</td>
                   </tr>
                 ))}
               </tbody>

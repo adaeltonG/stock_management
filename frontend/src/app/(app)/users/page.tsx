@@ -27,7 +27,6 @@ export default function UsersPage() {
     <RequireRole min="ADMIN">
       <PageHeader
         title="Users"
-        subtitle="Who can sign in, and what they can do."
         actions={
           <Button onClick={() => setEditing("new")}>
             <Plus className="size-4" /> Add user

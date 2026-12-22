@@ -124,7 +124,6 @@ export function EntryEditor({
   const used = lines.filter((l) => l.item || l.description.trim() || num(l.quantity) > 0);
   const total = used.reduce((s, l) => s + num(l.quantity) * num(l.unitCost), 0);
   const needItem = used.filter((l) => !l.item).length;
-  const scanned = entry?.source === "INVOICE_SCAN";
   const canCreateItems = !staff && can("MANAGER");
 
   async function addSupplier() {
@@ -244,7 +243,6 @@ export function EntryEditor({
           <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-gray-100 px-4 py-3 sm:px-5">
             <div>
               <h2 className="font-semibold">Items received</h2>
-              {scanned && <p className="text-sm text-gray-500">Read from the invoice photo. Check each line against the paper.</p>}
             </div>
             {used.length > 0 && (
               <p className="text-sm text-gray-500">

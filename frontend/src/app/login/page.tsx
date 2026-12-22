@@ -42,7 +42,6 @@ export default function LoginPage() {
 
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
           <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Sign in</h1>
-          <p className="mt-1.5 text-sm text-gray-500">Use the login and password your administrator gave you.</p>
           <form onSubmit={submit} className="mt-8 space-y-4">
             <Field label="Email or username">
               <Input autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />

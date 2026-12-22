@@ -185,7 +185,7 @@ export function Modal({
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={clsx("overflow-x-auto", className)}>
-      <table className="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 short:[&_td]:py-2 [&_th]:px-4 [&_th]:py-2.5 short:[&_th]:py-2 [&_th]:text-[12px] [&_th]:font-medium [&_th]:text-gray-500 [&_thead]:border-b [&_thead]:border-gray-200 [&_thead]:bg-gray-50/70 [&_tbody_tr]:border-b [&_tbody_tr]:border-gray-100 [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-gray-50/60">
+      <table className="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 short:[&_td]:py-2 [&_th]:px-4 [&_th]:py-2.5 [&_th]:whitespace-nowrap short:[&_th]:py-2 [&_th]:text-[12px] [&_th]:font-medium [&_th]:text-gray-500 [&_thead]:border-b [&_thead]:border-gray-200 [&_thead]:bg-gray-50/70 [&_tbody_tr]:border-b [&_tbody_tr]:border-gray-100 [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-gray-50/60">
         {children}
       </table>
     </div>
