@@ -33,3 +33,12 @@ export const movementLabel: Record<string, string> = {
   ADJUSTMENT: "Adjustment",
   STOCKTAKE: "Stock take",
 };
+
+/** "1 can", "3 cans", "2 boxes", "5 kg": an amount with its unit, for staff-facing text. */
+export function units(n: unknown, unit: string) {
+  const v = num(n);
+  const u = unit.trim();
+  const same = /^(each|kg|g|mg|l|ml|cl|lb|oz|m|cm|mm)$/i.test(u) || /[^s]s$/i.test(u);
+  const word = v === 1 || same ? u : /(ss|x|ch|sh)$/i.test(u) ? `${u}es` : `${u}s`;
+  return `${qty(v)} ${word}`;
+}

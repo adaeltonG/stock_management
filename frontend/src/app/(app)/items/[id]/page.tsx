@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
-import { ArrowLeft, Archive, Pencil, Printer, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Archive, ImagePlus, Pencil, Printer, SlidersHorizontal, Trash2 } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, money, movementLabel, num, qty } from "@/lib/format";
@@ -13,6 +13,7 @@ import type { Item, Movement } from "@/lib/types";
 import { Badge, Button, Card, Field, Input, Loading, Modal, Table } from "@/components/ui";
 import { ItemForm } from "@/components/ItemForm";
 import { Barcode } from "@/components/Barcode";
+import { ItemPhoto } from "@/components/ItemPhoto";
 import { useToast } from "@/components/toast";
 
 export default function ItemDetailPage() {
@@ -111,6 +112,8 @@ export default function ItemDetailPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6">
+        <PhotoCard item={item} canEdit={can("MANAGER")} onChanged={() => mutate()} />
         <Card className="p-5">
           <h2 className="mb-3 font-semibold">Barcode</h2>
           {item.barcode ? (
@@ -128,6 +131,7 @@ export default function ItemDetailPage() {
           </Link>
           {item.description && <p className="mt-4 whitespace-pre-line text-sm text-gray-600">{item.description}</p>}
         </Card>
+        </div>
 
         <Card className="lg:col-span-2">
           <h2 className="px-5 pt-5 font-semibold">History</h2>
@@ -173,6 +177,64 @@ export default function ItemDetailPage() {
       <ItemForm item={item} open={editing} onClose={() => setEditing(false)} onSaved={() => mutate()} />
       <AdjustModal item={item} open={adjusting} onClose={() => setAdjusting(false)} onDone={() => mutate()} />
     </>
+  );
+}
+
+function PhotoCard({ item, canEdit, onChanged }: { item: Item; canEdit: boolean; onChanged: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append("image", file);
+      await api(`/items/${item.id}/image`, { form });
+      toast("Photo saved");
+      onChanged();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm("Remove this photo?")) return;
+    try {
+      await api(`/items/${item.id}/image`, { method: "DELETE" });
+      onChanged();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }
+
+  const packs = item.packs ?? [];
+  return (
+    <Card className="overflow-hidden">
+      <ItemPhoto item={item} className="aspect-square w-full" />
+      <div className="space-y-3 p-4">
+        <p className="text-sm text-gray-600">
+          <span className="font-medium text-gray-900">Comes as:</span> single {item.unit}
+          {packs.map((p) => `, ${p.name} of ${qty(p.size)}`).join("")}
+        </p>
+        {canEdit && (
+          <div className="flex gap-2">
+            <label className={`inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50 ${busy ? "pointer-events-none opacity-50" : ""}`}>
+              <ImagePlus className="size-4" /> {busy ? "Saving…" : item.image ? "Replace photo" : "Add photo"}
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
+            </label>
+            {item.image && (
+              <Button size="sm" variant="ghost" onClick={remove} aria-label="Remove photo">
+                <Trash2 className="size-4" />
+              </Button>
+            )}
+          </div>
+        )}
+        {canEdit && !item.image && <p className="text-xs text-gray-500">Staff pick items by photo in the employee app.</p>}
+      </div>
+    </Card>
   );
 }
 

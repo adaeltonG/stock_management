@@ -27,7 +27,11 @@ export default function StockEntryPage() {
         <>
           <PageHeader
             title={data.entry.source === "INVOICE_SCAN" ? "Check scanned invoice" : "Draft delivery"}
-            subtitle="Nothing has been added to stock yet."
+            subtitle={
+              data.entry.submittedAt
+                ? `Sent for approval by ${data.entry.createdBy?.name ?? "an employee"} on ${dateTime(data.entry.submittedAt)}. Check it, then add it to stock.`
+                : "Nothing has been added to stock yet."
+            }
           />
           <EntryEditor key={data.entry.id} entry={data.entry} suggestions={data.suggestions} />
         </>

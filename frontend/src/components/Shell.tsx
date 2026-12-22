@@ -18,13 +18,15 @@ import {
   Menu,
   X,
   KeyRound,
+  Smartphone,
 } from "lucide-react";
+import useSWR from "swr";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { Spinner } from "./ui";
 import { Mark } from "./Mark";
 import { BuildingSwitcher } from "./BuildingSwitcher";
-import { BuildingProvider, BuildingScope } from "@/lib/building";
+import { BuildingProvider, BuildingScope, useBuilding } from "@/lib/building";
 
 type NavItem = { href: string; label: string; icon: typeof Package; min: Role };
 
@@ -36,6 +38,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/take", label: "Take stock out", icon: ScanLine, min: "STAFF" },
       { href: "/stock-take", label: "Stock take", icon: ClipboardCheck, min: "STAFF" },
       { href: "/items", label: "Items", icon: Package, min: "STAFF" },
+      { href: "/staff", label: "Employee app", icon: Smartphone, min: "STAFF" },
     ],
   },
   {
@@ -63,6 +66,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!loading && !user) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    // Staff start in the employee app; the rest of the portal stays open to them.
+    else if (user?.role === "STAFF" && pathname === "/") router.replace("/staff");
   }, [loading, user, router, pathname]);
 
   const [lastPath, setLastPath] = useState(pathname);
@@ -105,6 +110,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   {active && <span className="absolute inset-y-2 -left-3 w-[3px] rounded-r bg-brand-600" aria-hidden />}
                   <Icon className={clsx("size-[18px]", active ? "text-brand-700" : "text-gray-400")} strokeWidth={1.75} />
                   {label}
+                  {href === "/stock-in" && <WaitingCount />}
                 </Link>
               );
             })}
@@ -206,6 +212,19 @@ export function Shell({ children }: { children: ReactNode }) {
         </main>
       </div>
     </BuildingProvider>
+  );
+}
+
+/** Deliveries sent by staff that wait for a manager, shown next to "Deliveries". */
+function WaitingCount() {
+  const { building } = useBuilding();
+  // The building id in the key keeps each building's count apart; the API ignores it.
+  const { data } = useSWR<{ total: number }>(`/stock-entries?status=WAITING&pageSize=1&b=${building.id}`, { refreshInterval: 60_000 });
+  if (!data?.total) return null;
+  return (
+    <span className="ml-auto rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900 tabular-nums" aria-label={`${data.total} waiting for approval`}>
+      {data.total}
+    </span>
   );
 }
 

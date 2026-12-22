@@ -36,6 +36,13 @@ export interface Supplier {
   _count?: { items: number; stockEntries: number };
 }
 
+export interface ItemPack {
+  id?: string;
+  name: string;
+  /** Single units in one pack. */
+  size: string;
+}
+
 export interface Item {
   id: string;
   sku: string;
@@ -53,6 +60,9 @@ export interface Item {
   reorderLevel: string;
   active: boolean;
   updatedAt: string;
+  /** Photo token for the image URL; null when the item has no photo. */
+  image: string | null;
+  packs?: ItemPack[];
   /** Stock in every building (item detail only). */
   stocks?: { quantity: string; reorderLevel: string; building: { id: string; name: string } }[];
 }
@@ -68,7 +78,7 @@ export interface Movement {
   reason: string | null;
   reference: string | null;
   createdAt: string;
-  item?: { id: string; name: string; sku?: string; unit: string };
+  item?: { id: string; name: string; sku?: string; unit: string; image?: string | null };
   user?: { id?: string; name: string } | null;
 }
 
@@ -95,6 +105,8 @@ export interface StockEntry {
   hasImage?: boolean;
   createdBy?: { id: string; name: string } | null;
   postedAt: string | null;
+  /** When an employee sent it for approval. */
+  submittedAt?: string | null;
   createdAt: string;
   lines?: StockEntryLine[];
   _count?: { lines: number };

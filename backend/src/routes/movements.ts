@@ -19,6 +19,8 @@ movementsRouter.get("/", async (req, res) => {
   if (itemId) where.itemId = itemId;
   const userId = q(req, "userId");
   if (userId) where.userId = userId;
+  // Staff only ever see their own movements (the employee app's "Today" list).
+  if (req.user!.role === "STAFF" || q(req, "mine") === "true") where.userId = req.user!.id;
   const from = qDate(req, "from");
   const to = qDate(req, "to", true);
   if (from || to) where.createdAt = { gte: from, lte: to };
@@ -38,13 +40,21 @@ movementsRouter.get("/", async (req, res) => {
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: {
-        item: { select: { id: true, name: true, sku: true, unit: true } },
+        item: { select: { id: true, name: true, sku: true, unit: true, imagePath: true } },
         user: { select: { id: true, name: true } },
       },
     }),
     prisma.stockMovement.count({ where }),
   ]);
-  res.json({ movements, total, page, pageSize });
+  res.json({
+    movements: movements.map(({ item, ...m }) => ({
+      ...m,
+      item: { id: item.id, name: item.name, sku: item.sku, unit: item.unit, image: item.imagePath ? item.imagePath.replace(/\.[^.]+$/, "").split("-").pop() : null },
+    })),
+    total,
+    page,
+    pageSize,
+  });
 });
 
 const withdrawSchema = z.object({
@@ -53,6 +63,8 @@ const withdrawSchema = z.object({
       z.object({
         itemId: z.string().min(1),
         quantity: z.coerce.number().positive("Quantity must be more than 0"),
+        // How it was taken, e.g. "2 × Pack of 24"; kept with the movement's reference.
+        detail: z.string().trim().max(60).optional(),
       }),
     )
     .min(1, "Add at least one item"),
@@ -64,13 +76,18 @@ const withdrawSchema = z.object({
 movementsRouter.post("/withdraw", async (req, res) => {
   const body = withdrawSchema.parse(req.body);
   // Merge duplicate lines for the same item.
-  const merged = new Map<string, number>();
-  for (const l of body.lines) merged.set(l.itemId, (merged.get(l.itemId) ?? 0) + l.quantity);
+  const merged = new Map<string, { quantity: number; details: string[] }>();
+  for (const l of body.lines) {
+    const m = merged.get(l.itemId) ?? { quantity: 0, details: [] };
+    m.quantity += l.quantity;
+    if (l.detail) m.details.push(l.detail);
+    merged.set(l.itemId, m);
+  }
   if (merged.size === 0) throw badRequest("Add at least one item");
 
   const movements = await prisma.$transaction(async (tx) => {
     const out = [];
-    for (const [itemId, quantity] of merged) {
+    for (const [itemId, { quantity, details }] of merged) {
       const item = await tx.item.findUnique({ where: { id: itemId }, select: { costPrice: true, active: true } });
       if (!item || !item.active) throw badRequest("One of the items no longer exists");
       out.push(
@@ -80,7 +97,7 @@ movementsRouter.post("/withdraw", async (req, res) => {
           type: "OUT",
           delta: -quantity,
           reason: body.reason || "Taken from stock",
-          reference: body.reference,
+          reference: [body.reference, details.join(" + ")].filter(Boolean).join(" · ").slice(0, 250) || undefined,
           userId: req.user!.id,
           unitCost: Number(item.costPrice),
           preventNegative: true,

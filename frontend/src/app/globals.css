@@ -85,3 +85,8 @@ textarea {
     background: white;
   }
 }
+
+/* Employee app: keep toasts above the bottom tabs. */
+:root:has(.staff-app) {
+  --toast-bottom: calc(5rem + env(safe-area-inset-bottom));
+}

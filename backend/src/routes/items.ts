@@ -1,4 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
 import { Router } from "express";
+import sharp from "sharp";
+import { config } from "../config.js";
+import { imageUpload } from "../lib/upload.js";
 import { z } from "zod";
 import { prisma, Prisma } from "../db.js";
 import { badRequest, notFound, param, q, qInt } from "../lib/http.js";
@@ -8,14 +14,27 @@ import { bid } from "../middleware/building.js";
 
 export const itemsRouter = Router();
 
+const photoDir = path.join(config.uploadDir, "items");
+fs.mkdirSync(photoDir, { recursive: true });
+
 const itemInclude = {
   category: { select: { id: true, name: true } },
   supplier: { select: { id: true, name: true } },
-} as const;
+  packs: { orderBy: [{ sortOrder: "asc" }, { size: "asc" }], select: { id: true, name: true, size: true } },
+} satisfies Prisma.ItemInclude;
+
+/** Replace the stored file name with a short token the frontend puts in the photo URL (changes with each new photo). */
+function shape<T extends { imagePath?: string | null }>({ imagePath, ...item }: T) {
+  return { ...item, image: imagePath ? path.parse(imagePath).name.split("-").pop()! : null };
+}
 
 /** Item with the quantity and reorder level of one building flattened in, as the frontend expects. */
-async function withStock<T extends { id: string }>(item: T, buildingId: string) {
-  return { ...item, ...(await stockOf(prisma, item.id, buildingId)) };
+async function withStock<T extends { id: string; imagePath?: string | null }>(item: T, buildingId: string) {
+  return { ...shape(item), ...(await stockOf(prisma, item.id, buildingId)) };
+}
+
+function removePhoto(fileName: string | null | undefined) {
+  if (fileName) fs.rm(path.join(photoDir, path.basename(fileName)), { force: true }, () => {});
 }
 
 function itemWhere(params: {
@@ -81,7 +100,7 @@ itemsRouter.get("/", async (req, res) => {
     }),
     prisma.itemStock.count({ where }),
   ]);
-  const items = rows.map(({ item, quantity, reorderLevel }) => ({ ...item, quantity, reorderLevel }));
+  const items = rows.map(({ item, quantity, reorderLevel }) => ({ ...shape(item), quantity, reorderLevel }));
   res.json({ items, total, page, pageSize });
 });
 
@@ -140,15 +159,22 @@ const itemSchema = z.object({
   costPrice: num.min(0).default(0),
   reorderLevel: num.min(0).default(0),
   active: z.boolean().optional(),
+  // Replaces all pack sizes of the item when given.
+  packs: z
+    .array(z.object({ name: z.string().trim().min(1, "Give each pack a name").max(40), size: num.positive("Pack size must be more than 0") }))
+    .max(10)
+    .optional(),
 });
+
+const packRows = (packs: { name: string; size: number }[]) => packs.map((p, i) => ({ name: p.name, size: p.size, sortOrder: i }));
 
 itemsRouter.post("/", requireRole("MANAGER"), async (req, res) => {
   const body = itemSchema.extend({ quantity: num.min(0).default(0) }).parse(req.body);
-  const { quantity, reorderLevel, ...data } = body;
+  const { quantity, reorderLevel, packs, ...data } = body;
   const buildingId = bid(req);
   const item = await prisma.$transaction(async (tx) => {
     const created = await tx.item.create({
-      data: { ...data, sku: data.sku ?? (await nextSku(tx)) },
+      data: { ...data, sku: data.sku ?? (await nextSku(tx)), packs: packs?.length ? { create: packRows(packs) } : undefined },
     });
     // Same reorder level everywhere to start with; each building can change its own later.
     await ensureStocks(tx, [created.id], reorderLevel);
@@ -169,13 +195,16 @@ itemsRouter.post("/", requireRole("MANAGER"), async (req, res) => {
 });
 
 itemsRouter.patch("/:id", requireRole("MANAGER"), async (req, res) => {
-  const { reorderLevel, ...data } = itemSchema.partial().parse(req.body);
+  const { reorderLevel, packs, ...data } = itemSchema.partial().parse(req.body);
   if (data.sku === null) delete data.sku; // SKU cannot be cleared
   const id = param(req, "id");
   const item = await prisma.$transaction(async (tx) => {
     const updated = await tx.item.update({
       where: { id },
-      data: data as Prisma.ItemUncheckedUpdateInput,
+      data: {
+        ...(data as Prisma.ItemUncheckedUpdateInput),
+        ...(packs ? { packs: { deleteMany: {}, create: packRows(packs) } } : {}),
+      },
       include: itemInclude,
     });
     // The reorder level belongs to the building being edited.
@@ -199,8 +228,47 @@ itemsRouter.delete("/:id", requireRole("MANAGER"), async (req, res) => {
     await prisma.item.update({ where: { id }, data: { active: false } });
     return res.json({ ok: true, archived: true });
   }
-  await prisma.item.delete({ where: { id } });
+  const deleted = await prisma.item.delete({ where: { id } });
+  removePhoto(deleted.imagePath);
   res.json({ ok: true, archived: false });
+});
+
+/** Item photo. The URL carries the photo token, so browsers can keep it for a long time. */
+itemsRouter.get("/:id/image", async (req, res) => {
+  const item = await prisma.item.findUnique({ where: { id: param(req, "id") }, select: { imagePath: true } });
+  if (!item?.imagePath) throw notFound("Photo");
+  const file = path.join(photoDir, path.basename(item.imagePath));
+  if (!fs.existsSync(file)) throw notFound("Photo");
+  res.set("Cache-Control", "private, max-age=31536000, immutable");
+  res.sendFile(file);
+});
+
+itemsRouter.post("/:id/image", requireRole("MANAGER"), imageUpload.single("image"), async (req, res) => {
+  if (!req.file) throw badRequest("Please attach a photo");
+  const id = param(req, "id");
+  const existing = await prisma.item.findUnique({ where: { id }, select: { imagePath: true } });
+  if (!existing) throw notFound("Item");
+  let photo: Buffer;
+  try {
+    // Square-ish thumbnails are all the app needs; keeps phones fast on a big catalogue.
+    photo = await sharp(req.file.buffer).rotate().resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+  } catch {
+    throw badRequest("That image could not be read. Please upload a JPG or PNG photo.");
+  }
+  const fileName = `${id}-${crypto.randomBytes(5).toString("hex")}.jpg`;
+  await fs.promises.writeFile(path.join(photoDir, fileName), photo);
+  const item = await prisma.item.update({ where: { id }, data: { imagePath: fileName }, include: itemInclude });
+  removePhoto(existing.imagePath);
+  res.json({ item: await withStock(item, bid(req)) });
+});
+
+itemsRouter.delete("/:id/image", requireRole("MANAGER"), async (req, res) => {
+  const id = param(req, "id");
+  const existing = await prisma.item.findUnique({ where: { id }, select: { imagePath: true } });
+  if (!existing) throw notFound("Item");
+  const item = await prisma.item.update({ where: { id }, data: { imagePath: null }, include: itemInclude });
+  removePhoto(existing.imagePath);
+  res.json({ item: await withStock(item, bid(req)) });
 });
 
 const adjustSchema = z

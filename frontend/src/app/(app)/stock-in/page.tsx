@@ -43,6 +43,7 @@ export default function StockInPage() {
         <div className="border-b border-gray-100 p-4">
           <Select className="w-auto" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
             <option value="">All deliveries</option>
+            <option value="WAITING">Waiting for approval</option>
             <option value="DRAFT">Drafts (not yet in stock)</option>
             <option value="POSTED">Added to stock</option>
           </Select>
@@ -70,13 +71,24 @@ export default function StockInPage() {
                 {data.entries.map((e) => (
                   <tr key={e.id} onClick={() => router.push(`/stock-in/${e.id}`)} className="cursor-pointer hover:bg-brand-50/50">
                     <td className="whitespace-nowrap">{date(e.invoiceDate ?? e.createdAt)}</td>
-                    <td className="font-medium">{e.supplier?.name ?? <span className="text-gray-400">—</span>}</td>
+                    <td>
+                      <span className="font-medium">{e.supplier?.name ?? <span className="text-gray-400">—</span>}</span>
+                      {e.submittedAt && e.createdBy && <span className="block text-xs text-gray-500">Sent by {e.createdBy.name}</span>}
+                    </td>
                     <td className="hidden sm:table-cell">{e.invoiceNumber ?? "—"}</td>
                     <td className="hidden md:table-cell">
                       {e._count?.lines} {e.source === "INVOICE_SCAN" && <Badge color="blue">scanned</Badge>}
                     </td>
                     <td className="text-right tabular-nums">{money(e.total)}</td>
-                    <td>{e.status === "POSTED" ? <Badge color="green">In stock</Badge> : <Badge color="amber">Draft</Badge>}</td>
+                    <td>
+                      {e.status === "POSTED" ? (
+                        <Badge color="green">In stock</Badge>
+                      ) : e.submittedAt ? (
+                        <Badge color="amber">Waiting for approval</Badge>
+                      ) : (
+                        <Badge color="gray">Draft</Badge>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

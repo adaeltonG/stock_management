@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
-import { ScanLine } from "lucide-react";
+import { Plus, ScanLine, X } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { num } from "@/lib/format";
 import type { Category, Item, Supplier } from "@/lib/types";
@@ -29,7 +29,7 @@ export function ItemForm({ item, open, onClose, onSaved }: { item?: Item | null;
     setForm(initial(item));
   }
 
-  const set = (k: keyof ReturnType<typeof initial>) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: Exclude<keyof ReturnType<typeof initial>, "packs">) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function addCategory() {
     const name = window.prompt("New category name");
@@ -57,6 +57,7 @@ export function ItemForm({ item, open, onClose, onSaved }: { item?: Item | null;
         supplierId: form.supplierId || null,
         costPrice: num(form.costPrice),
         reorderLevel: num(form.reorderLevel),
+        packs: form.packs.filter((p) => p.name.trim() || p.size).map((p) => ({ name: p.name.trim(), size: num(p.size) })),
         ...(item ? {} : { quantity: num(form.quantity) }),
       };
       const res = item
@@ -160,6 +161,50 @@ export function ItemForm({ item, open, onClose, onSaved }: { item?: Item | null;
             <Input type="number" inputMode="decimal" step="any" min="0" value={form.quantity} onChange={set("quantity")} />
           </Field>
         )}
+        <div className="sm:col-span-2">
+          <span className="mb-1.5 block text-[13px] font-medium text-gray-600">Pack sizes</span>
+          <p className="mb-2 text-xs text-gray-500">
+            How else this item comes, e.g. Pack of 24. Staff choose Single or a pack when taking stock out. Stock is always counted in single {form.unit || "unit"}s.
+          </p>
+          <div className="space-y-2">
+            {form.packs.map((p, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <Input
+                  aria-label="Pack name"
+                  placeholder="Name, e.g. Pack or Case"
+                  value={p.name}
+                  onChange={(e) => setForm((f) => ({ ...f, packs: f.packs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) }))}
+                />
+                <span className="shrink-0 text-sm text-gray-500">of</span>
+                <Input
+                  aria-label="Units in this pack"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min="0"
+                  placeholder="24"
+                  className="w-24"
+                  value={p.size}
+                  onChange={(e) => setForm((f) => ({ ...f, packs: f.packs.map((x, j) => (j === i ? { ...x, size: e.target.value } : x)) }))}
+                />
+                <span className="w-14 shrink-0 truncate text-sm text-gray-500">{form.unit || "unit"}</span>
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, packs: f.packs.filter((_, j) => j !== i) }))}
+                  className="shrink-0 rounded p-2 text-gray-400 hover:text-red-600"
+                  aria-label="Remove pack size"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+          {form.packs.length < 10 && (
+            <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => setForm((f) => ({ ...f, packs: [...f.packs, { name: "Pack", size: "" }] }))}>
+              <Plus className="size-4" /> Add pack size
+            </Button>
+          )}
+        </div>
         <Field label="Description / notes" className="sm:col-span-2">
           <Textarea rows={2} value={form.description} onChange={set("description")} />
         </Field>
@@ -180,5 +225,6 @@ function initial(item?: Item | null) {
     costPrice: item ? String(num(item.costPrice)) : "",
     reorderLevel: item ? String(num(item.reorderLevel)) : "",
     quantity: "",
+    packs: (item?.packs ?? []).map((p) => ({ name: p.name, size: String(num(p.size)) })),
   };
 }

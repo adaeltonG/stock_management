@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { CheckCircle2, FileText, Plus, Sparkles, Trash2 } from "lucide-react";
+import { CheckCircle2, FileText, Plus, Send, Sparkles, Trash2 } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { withBase } from "@/lib/base";
 import { money, num } from "@/lib/format";
@@ -25,7 +25,21 @@ type Line = {
 let keySeq = 0;
 const newLine = (): Line => ({ key: `n${keySeq++}`, item: null, description: "", quantity: "", unitCost: "" });
 
-export function EntryEditor({ entry, suggestions = {} }: { entry?: StockEntry; suggestions?: Record<string, Suggestion[]> }) {
+/**
+ * Edit a delivery. `staff` mode is the employee app: no new suppliers or cost updates, and
+ * instead of adding to stock the delivery is sent to a manager for approval.
+ */
+export function EntryEditor({
+  entry,
+  suggestions = {},
+  mode = "manager",
+}: {
+  entry?: StockEntry;
+  suggestions?: Record<string, Suggestion[]>;
+  mode?: "manager" | "staff";
+}) {
+  const staff = mode === "staff";
+  const home = staff ? "/staff/invoice" : "/stock-in";
   const router = useRouter();
   const toast = useToast();
   const { mutate } = useSWRConfig();
@@ -47,7 +61,7 @@ export function EntryEditor({ entry, suggestions = {} }: { entry?: StockEntry; s
         }))
       : [newLine(), newLine(), newLine()],
   );
-  const [busy, setBusy] = useState<"save" | "post" | null>(null);
+  const [busy, setBusy] = useState<"save" | "post" | "submit" | null>(null);
 
   const update = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const total = lines.reduce((s, l) => s + num(l.quantity) * num(l.unitCost), 0);
@@ -64,13 +78,14 @@ export function EntryEditor({ entry, suggestions = {} }: { entry?: StockEntry; s
     }
   }
 
-  async function save(post: boolean) {
+  async function save(action: "save" | "post" | "submit") {
+    const post = action === "post";
     const used = lines.filter((l) => l.item || l.description.trim() || num(l.quantity) > 0);
-    if (post && used.length === 0) {
+    if (action !== "save" && used.length === 0) {
       toast("Add at least one item", "error");
       return;
     }
-    setBusy(post ? "post" : "save");
+    setBusy(action);
     try {
       const body = {
         supplierId: supplierId || null,
@@ -85,14 +100,15 @@ export function EntryEditor({ entry, suggestions = {} }: { entry?: StockEntry; s
         })),
         post,
         updateCosts,
+        submit: action === "submit",
       };
       const res = entry
         ? await api<{ entry: StockEntry }>(`/stock-entries/${entry.id}`, { method: "PATCH", body })
         : await api<{ entry: StockEntry }>("/stock-entries", { body });
-      toast(post ? "Stock updated" : "Draft saved");
+      toast(post ? "Stock updated" : action === "submit" ? "Sent to your manager for approval" : staff ? "Saved" : "Draft saved");
       // Refresh cached data so the delivery, list and dashboard show the new state.
       await mutate((key) => typeof key === "string" && (key.startsWith("/stock-entries") || key.startsWith("/items") || key === "/dashboard"));
-      router.push(post ? `/stock-in/${res.entry.id}` : "/stock-in");
+      router.push(post ? `/stock-in/${res.entry.id}` : home);
     } catch (e) {
       toast(errorMessage(e), "error");
       setBusy(null);
@@ -104,7 +120,7 @@ export function EntryEditor({ entry, suggestions = {} }: { entry?: StockEntry; s
     try {
       await api(`/stock-entries/${entry.id}`, { method: "DELETE" });
       toast("Draft deleted");
-      router.push("/stock-in");
+      router.push(home);
     } catch (e) {
       toast(errorMessage(e), "error");
     }
@@ -125,9 +141,11 @@ export function EntryEditor({ entry, suggestions = {} }: { entry?: StockEntry; s
                     </option>
                   ))}
                 </Select>
-                <Button type="button" variant="secondary" onClick={addSupplier}>
-                  New
-                </Button>
+                {!staff && (
+                  <Button type="button" variant="secondary" onClick={addSupplier}>
+                    New
+                  </Button>
+                )}
               </div>
             </Field>
             <Field label="Invoice / delivery note #">
@@ -208,22 +226,30 @@ export function EntryEditor({ entry, suggestions = {} }: { entry?: StockEntry; s
           <Field label="Notes">
             <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
-          <label className="mt-4 flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-5 accent-brand-700" checked={updateCosts} onChange={(e) => setUpdateCosts(e.target.checked)} />
-            Update each item&apos;s cost price to the price on this delivery
-          </label>
+          {!staff && (
+            <label className="mt-4 flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-5 accent-brand-700" checked={updateCosts} onChange={(e) => setUpdateCosts(e.target.checked)} />
+              Update each item&apos;s cost price to the price on this delivery
+            </label>
+          )}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             {entry && (
               <Button variant="ghost" className="mr-auto text-red-600" onClick={discard}>
                 Delete draft
               </Button>
             )}
-            <Button variant="outline" size="lg" loading={busy === "save"} disabled={!!busy} onClick={() => save(false)}>
-              Save as draft
+            <Button variant="outline" size="lg" loading={busy === "save"} disabled={!!busy} onClick={() => save("save")}>
+              {staff ? "Save for later" : "Save as draft"}
             </Button>
-            <Button size="lg" loading={busy === "post"} disabled={!!busy} onClick={() => save(true)}>
-              <CheckCircle2 className="size-5" /> Add to stock
-            </Button>
+            {staff ? (
+              <Button size="lg" loading={busy === "submit"} disabled={!!busy} onClick={() => save("submit")}>
+                <Send className="size-5" /> Send for approval
+              </Button>
+            ) : (
+              <Button size="lg" loading={busy === "post"} disabled={!!busy} onClick={() => save("post")}>
+                <CheckCircle2 className="size-5" /> Add to stock
+              </Button>
+            )}
           </div>
         </Card>
       </div>

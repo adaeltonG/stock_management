@@ -1,32 +1,41 @@
 import fs from "node:fs";
 import path from "node:path";
-import { Router } from "express";
-import multer from "multer";
+import { Router, type Request } from "express";
 import sharp from "sharp";
 import { z } from "zod";
 import { config } from "../config.js";
 import { prisma, Prisma } from "../db.js";
-import { badRequest, notFound, param, q, qDate, qInt } from "../lib/http.js";
+import { badRequest, forbidden, notFound, param, q, qDate, qInt } from "../lib/http.js";
+import { imageUpload as upload } from "../lib/upload.js";
 import { applyMovement, round2 } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
 import { assertBuildingAccess, bid } from "../middleware/building.js";
 import { recognizeText } from "../services/ocr.js";
 import { AUTO_MATCH_THRESHOLD, parseInvoiceText, rankMatches } from "../services/invoiceParser.js";
 
+/*
+ * Deliveries. Managers do everything. Staff (the employee app) can scan invoices, edit their own
+ * drafts and send them for approval; only a manager adds a delivery to stock.
+ */
 export const stockEntriesRouter = Router();
-stockEntriesRouter.use(requireRole("MANAGER"));
+
+const isStaff = (req: Request) => req.user!.role === "STAFF";
+
+/** Staff may only open their own deliveries. */
+function assertCanSee(req: Request, entry: { buildingId: string; createdById: string | null }) {
+  assertBuildingAccess(req, entry.buildingId);
+  if (isStaff(req) && entry.createdById !== req.user!.id) throw notFound("Stock entry");
+}
+
+/** Staff may only change their own drafts until they have sent them. */
+function assertCanEdit(req: Request, entry: { buildingId: string; createdById: string | null; status: string; submittedAt: Date | null }) {
+  assertCanSee(req, entry);
+  if (entry.status === "POSTED") throw badRequest("A posted delivery can no longer be edited");
+  if (isStaff(req) && entry.submittedAt) throw forbidden("This delivery has been sent for approval and can no longer be changed");
+}
 
 const invoiceDir = path.join(config.uploadDir, "invoices");
 fs.mkdirSync(invoiceDir, { recursive: true });
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (file.mimetype.startsWith("image/")) cb(null, true);
-    else cb(new Error("Please upload a photo (JPG or PNG)"));
-  },
-});
 
 const detailInclude = {
   building: { select: { id: true, name: true } },
@@ -42,8 +51,10 @@ stockEntriesRouter.get("/", async (req, res) => {
   const page = qInt(req, "page", 1);
   const pageSize = qInt(req, "pageSize", 30, 200);
   const where: Prisma.StockEntryWhereInput = { buildingId: bid(req) };
+  if (isStaff(req) || q(req, "mine") === "true") where.createdById = req.user!.id;
   const status = q(req, "status");
   if (status === "DRAFT" || status === "POSTED") where.status = status;
+  else if (status === "WAITING") Object.assign(where, { status: "DRAFT", submittedAt: { not: null } });
   const supplierId = q(req, "supplierId");
   if (supplierId) where.supplierId = supplierId;
   const from = qDate(req, "from");
@@ -104,7 +115,7 @@ async function learnedMatches(descriptions: string[]) {
 stockEntriesRouter.get("/:id", async (req, res) => {
   const entry = await prisma.stockEntry.findUnique({ where: { id: param(req, "id") }, include: detailInclude });
   if (!entry) throw notFound("Stock entry");
-  assertBuildingAccess(req, entry.buildingId);
+  assertCanSee(req, entry);
   // Suggest items for unmatched draft lines.
   const suggestions: Record<string, { id: string; name: string; sku: string; score: number }[]> = {};
   const unmatched = entry.status === "DRAFT" ? entry.lines.filter((l) => !l.itemId && l.description) : [];
@@ -123,9 +134,9 @@ stockEntriesRouter.get("/:id", async (req, res) => {
 });
 
 stockEntriesRouter.get("/:id/image", async (req, res) => {
-  const entry = await prisma.stockEntry.findUnique({ where: { id: param(req, "id") }, select: { imagePath: true, buildingId: true } });
+  const entry = await prisma.stockEntry.findUnique({ where: { id: param(req, "id") }, select: { imagePath: true, buildingId: true, createdById: true } });
   if (!entry?.imagePath) throw notFound("Image");
-  assertBuildingAccess(req, entry.buildingId);
+  assertCanSee(req, entry);
   const file = path.join(invoiceDir, path.basename(entry.imagePath));
   if (!fs.existsSync(file)) throw notFound("Image");
   res.sendFile(file);
@@ -153,6 +164,8 @@ const entrySchema = z.object({
   lines: z.array(lineSchema).default([]),
   post: z.boolean().optional(),
   updateCosts: z.boolean().optional(),
+  /** Employee app: send the draft to a manager for approval. */
+  submit: z.boolean().optional(),
 });
 
 const totalOf = (lines: { quantity: number; unitCost: number }[]) =>
@@ -197,7 +210,7 @@ async function postEntry(tx: Prisma.TransactionClient, id: string, userId: strin
   });
 }
 
-stockEntriesRouter.post("/", async (req, res) => {
+stockEntriesRouter.post("/", requireRole("MANAGER"), async (req, res) => {
   const body = entrySchema.parse(req.body);
   const entry = await prisma.$transaction(async (tx) => {
     const created = await tx.stockEntry.create({
@@ -225,8 +238,11 @@ stockEntriesRouter.patch("/:id", async (req, res) => {
   const entry = await prisma.$transaction(async (tx) => {
     const existing = await tx.stockEntry.findUnique({ where: { id } });
     if (!existing) throw notFound("Stock entry");
-    assertBuildingAccess(req, existing.buildingId);
-    if (existing.status === "POSTED") throw badRequest("A posted delivery can no longer be edited");
+    assertCanEdit(req, existing);
+    if (body.post && isStaff(req)) throw forbidden("A manager adds deliveries to stock. Send it for approval instead.");
+    if (body.submit && !body.lines?.length && !(await tx.stockEntryLine.count({ where: { stockEntryId: id } }))) {
+      throw badRequest("Add at least one item before sending");
+    }
     await tx.stockEntry.update({
       where: { id },
       data: {
@@ -234,6 +250,7 @@ stockEntriesRouter.patch("/:id", async (req, res) => {
         invoiceNumber: body.invoiceNumber,
         invoiceDate: body.invoiceDate,
         notes: body.notes,
+        ...(body.submit ? { submittedAt: new Date() } : {}),
         ...(body.lines
           ? { total: totalOf(body.lines), lines: { deleteMany: {}, create: body.lines } }
           : {}),
@@ -245,7 +262,7 @@ stockEntriesRouter.patch("/:id", async (req, res) => {
   res.json({ entry });
 });
 
-stockEntriesRouter.post("/:id/post", async (req, res) => {
+stockEntriesRouter.post("/:id/post", requireRole("MANAGER"), async (req, res) => {
   const id = param(req, "id");
   const updateCosts = req.body?.updateCosts !== false;
   const existing = await prisma.stockEntry.findUnique({ where: { id }, select: { buildingId: true } });
@@ -260,8 +277,8 @@ stockEntriesRouter.delete("/:id", async (req, res) => {
   const id = param(req, "id");
   const entry = await prisma.stockEntry.findUnique({ where: { id } });
   if (!entry) throw notFound("Stock entry");
-  assertBuildingAccess(req, entry.buildingId);
   if (entry.status === "POSTED") throw badRequest("A posted delivery cannot be deleted");
+  assertCanEdit(req, entry);
   await prisma.stockEntry.delete({ where: { id } });
   if (entry.imagePath) fs.rm(path.join(invoiceDir, path.basename(entry.imagePath)), { force: true }, () => {});
   res.json({ ok: true });

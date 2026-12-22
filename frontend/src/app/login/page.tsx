@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { withBase } from "@/lib/base";
+import type { User } from "@/lib/types";
 import { Button, Field, Input } from "@/components/ui";
 import { Mark } from "@/components/Mark";
 
@@ -17,10 +18,12 @@ export default function LoginPage() {
     setBusy(true);
     setError("");
     try {
-      await api("/auth/login", { body: { email, password } });
+      const { user } = await api<{ user: User }>("/auth/login", { body: { email, password } });
       const next = new URLSearchParams(window.location.search).get("next");
       // Only allow same-site relative redirects.
-      window.location.href = withBase(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+      // Staff go to the employee app unless they were heading somewhere else.
+      const fallback = user.role === "STAFF" ? "/staff" : "/";
+      window.location.href = withBase(next && next.startsWith("/") && !next.startsWith("//") ? next : fallback);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
