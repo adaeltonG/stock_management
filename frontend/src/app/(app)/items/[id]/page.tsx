@@ -216,11 +216,11 @@ function PhotoCard({ item, canEdit, onChanged }: { item: Item; canEdit: boolean;
   const packs = item.packs ?? [];
   return (
     <Card className="overflow-hidden">
-      <ItemPhoto item={item} className="aspect-square w-full" />
+      <ItemPhoto item={item} className="aspect-square w-full p-4" />
       <div className="space-y-3 p-4">
         <p className="text-sm text-gray-600">
           <span className="font-medium text-gray-900">Comes as:</span> single {item.unit}
-          {packs.map((p) => `, ${p.name} of ${qty(p.size)}`).join("")}
+          {packs.map((p) => `, ${p.name.includes(qty(p.size)) ? p.name : `${p.name} of ${qty(p.size)}`}`).join("")}
         </p>
         {canEdit && (
           <div className="flex gap-2">

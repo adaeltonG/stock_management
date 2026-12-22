@@ -175,7 +175,7 @@ function Tile({ item, inList, onOpen }: { item: Item; inList: number; onOpen: ()
         out && "opacity-55",
       )}
     >
-      <ItemPhoto item={item} className="aspect-square w-full" />
+      <ItemPhoto item={item} className="aspect-square w-full p-2" />
       {inList > 0 && (
         <span className="absolute right-2 top-2 rounded-full bg-brand-700 px-2.5 py-1 text-sm font-semibold text-white tabular-nums shadow">
           {qty(inList)}
