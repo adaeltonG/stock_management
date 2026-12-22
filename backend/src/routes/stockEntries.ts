@@ -131,7 +131,7 @@ async function matchableItems() {
  * Scanned lines start with the supplier's stock code ("DJ9601 Activit ..."), so the code alone
  * finds the item next time even when the description reads slightly differently.
  */
-async function learnedMatches(descriptions: string[]) {
+async function learnedMatches(descriptions: string[], supplierId: string | null) {
   const map = new Map<string, string>();
   if (descriptions.length === 0) return map;
   const codes = [...new Set(descriptions.map(codeOf).filter((c): c is string => c !== null))];
@@ -141,7 +141,11 @@ async function learnedMatches(descriptions: string[]) {
       stockEntry: { status: "POSTED" },
       OR: [
         ...descriptions.map((d) => ({ description: { equals: d, mode: "insensitive" as const } })),
-        ...codes.map((c) => ({ description: { startsWith: `${c} `, mode: "insensitive" as const } })),
+        // Codes belong to a supplier: match them only against that supplier's deliveries when it is known.
+        ...codes.map((c) => ({
+          description: { startsWith: `${c} `, mode: "insensitive" as const },
+          ...(supplierId ? { stockEntry: { status: "POSTED" as const, supplierId } } : {}),
+        })),
       ],
     },
     orderBy: { stockEntry: { postedAt: "desc" } },
@@ -152,7 +156,8 @@ async function learnedMatches(descriptions: string[]) {
   }
   return map;
 }
-const codeOf = (description: string) => description.match(/^([A-Z]{1,4}\d[A-Z0-9]{2,10}) /)?.[1] ?? null;
+/** The supplier code a scanned description starts with: "DJ9601 Activit ..." or Bidfood's "87276 BORDER ...". */
+const codeOf = (description: string) => description.match(/^([A-Z]{1,4}\d[A-Z0-9]{2,10}|\d{5,8}) /)?.[1] ?? null;
 const learnedFor = (map: Map<string, string>, description: string) =>
   map.get(description.toLowerCase()) ?? (codeOf(description) ? map.get(`code:${codeOf(description)}`) : undefined);
 
@@ -349,7 +354,7 @@ stockEntriesRouter.post("/scan", upload.single("image"), async (req, res) => {
 
   // Read the photo. If the invoice only fills part of it, zoom in on the text and read again; if
   // the lines still don't add up to a printed total, read once more with shadows evened out.
-  // Keep the best reading.
+  // Combine the readings line by line.
   const suppliers = await prisma.supplier.findMany({ select: { id: true, name: true } });
   const first = await recognizeText(stored, "standard");
   let reading = { ...first, parsed: parseInvoiceText(first.text, suppliers) };
@@ -358,8 +363,13 @@ stockEntriesRouter.post("/scan", upload.single("image"), async (req, res) => {
     const next = await recognizeText(image, mode);
     const parsed = parseInvoiceText(next.text, suppliers);
     const best = bestReading(reading.parsed, parsed);
-    const winner = best.lines === parsed.lines ? { ...next, parsed } : reading;
-    reading = { ...winner, parsed: { ...best, supplierId: reading.parsed.supplierId ?? parsed.supplierId } };
+    // Lines can come from both readings now, so keep both texts for the "text read" view.
+    reading = {
+      text: `${reading.text}\n\n--- read again ---\n\n${next.text}`,
+      confidence: Math.max(reading.confidence, next.confidence),
+      textArea: reading.textArea,
+      parsed: { ...best, supplierId: reading.parsed.supplierId ?? parsed.supplierId },
+    };
   };
   const zoomed = await cropToText(stored, first.textArea);
   if (zoomed && !good(reading)) await consider(zoomed, "standard");
@@ -367,7 +377,10 @@ stockEntriesRouter.post("/scan", upload.single("image"), async (req, res) => {
   const { parsed, text, confidence } = reading;
 
   const items = await matchableItems();
-  const learned = await learnedMatches(parsed.lines.map((l) => (l.code ? `${l.code} ${l.description}` : l.description)));
+  const learned = await learnedMatches(
+    parsed.lines.map((l) => (l.code ? `${l.code} ${l.description}` : l.description)),
+    parsed.supplierId,
+  );
   const lines = parsed.lines.map((l) => {
     const description = l.code ? `${l.code} ${l.description}` : l.description;
     const learnedId = learnedFor(learned, description);

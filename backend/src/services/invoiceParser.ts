@@ -112,12 +112,13 @@ export function findDate(text: string): Date | null {
 }
 
 export function findInvoiceNumber(text: string): string | null {
-  const rx =
-    // [ \t] rather than \s so a match never runs onto the next line
-    /\b(?:invoice|inv|bill|document|doc)\b\.?[ \t]*(?:no\.?|number|num|nr\.?|#)?[ \t]*[:#.]?[ \t]*([A-Z0-9][A-Z0-9\-/]{2,24})/gi;
-  for (const m of text.matchAll(rx)) {
-    if (/\d/.test(m[1])) return m[1].replace(/[.\-/]+$/, "");
-  }
+  // [ \t] rather than \s so a match never runs onto the next line.
+  // First "Invoice No. 48810240"; then a bare "Invoice SIN1047329" with several digits, so a postcode
+  // next to the word ("INVOICE RG6 1PT") is not taken.
+  const labelled = /\b(?:invoice|inv|bill|document|doc)\b\.?[ \t]*(?:no[.,]?|number|num|nr\.?|#)[ \t]*[:#.]?[ \t]*([A-Z0-9][A-Z0-9\-/]{2,24})/gi;
+  const bare = /\b(?:invoice|inv|bill|document|doc)\b\.?[ \t]*[:#.]?[ \t]*([A-Z0-9][A-Z0-9\-/]{2,24})/gi;
+  for (const m of text.matchAll(labelled)) if (/\d/.test(m[1])) return m[1].replace(/[.\-/]+$/, "");
+  for (const m of text.matchAll(bare)) if ((m[1].match(/\d/g) ?? []).length >= 4) return m[1].replace(/[.\-/]+$/, "");
   return null;
 }
 
@@ -144,8 +145,11 @@ function findTotals(lines: string[]) {
   const total =
     find(/\b(invoice|grand)\s*total|total\s*(due|payable|to\s*pay|amount)|amount\s*(due|payable)|balance\s*due/i) ??
     find(/\btotal\b/i, /\b(sub\s*-?total|net|vat|tax|items?|qty|quantity|units?|cases?)\b/i);
-  const netTotal = find(/total\s*net|net\s*total|sub\s*-?total|total\s*(excl?|before)/i);
-  const vatTotal = find(/total\s*vat|vat\s*total|total\s*tax/i, /analysis|rate/i);
+  const netTotal = find(/total\s*net|net\s*total|sub\s*-?total|total\s*(excl?|before)|goods\s*value/i);
+  // "Total VAT 551.13", or a bare "VAT 768.58" at the end of a line (not "VAT %", "VAT No", the analysis table).
+  const vatTotal =
+    find(/total\s*vat|vat\s*total|total\s*tax/i, /analysis|rate/i) ??
+    find(/\bvat\s*[:£]?\s*\d[\d,]*[.,]\d{2}\s*$/i, /analysis|rate|reg|no\b|number|%/i);
   return { total, netTotal, vatTotal };
 }
 
@@ -153,7 +157,13 @@ function findTotals(lines: string[]) {
 function saneTotals(t: { total: number | null; netTotal: number | null; vatTotal: number | null }, items: ParsedLine[]) {
   const sum = items.reduce((s, l) => s + l.quantity * l.unitCost, 0);
   const ok = (n: number | null) => (n !== null && (sum === 0 || n >= sum * 0.5) ? n : null);
-  return { total: ok(t.total), netTotal: ok(t.netTotal), vatTotal: t.vatTotal };
+  return withVat({ total: ok(t.total), netTotal: ok(t.netTotal), vatTotal: t.vatTotal });
+}
+
+/** VAT is the difference when the totals before and after VAT were read but the VAT line wasn't. */
+function withVat<T extends { total: number | null; netTotal: number | null; vatTotal: number | null }>(t: T): T {
+  if (t.vatTotal === null && t.total !== null && t.netTotal !== null && t.total > t.netTotal) return { ...t, vatTotal: r2(t.total - t.netTotal) };
+  return t;
 }
 
 /** "12x330ml" -> 12, "24 x 40g" -> 24, "330ML CAN X24" -> 24, "case of 6" -> 6, "1x3kg" -> null. */
@@ -176,6 +186,9 @@ export function packSizeOf(text: string): number | null {
   return n > 1 && n <= 500 ? n : null;
 }
 
+/** A wholesaler pack-size token: "24-330ml", "1-100pk", "1-1.357kg", "36-459" (45g misread). */
+const DASH_PACK = /^\d{1,3}-(?:\d{1,3}[x×])?\d+(?:[.,]\d+)?[a-z]{0,3}$/i;
+
 type Price = { value: number; text: string };
 
 /** Values a quantity token may really be: OCR often reads a hand-drawn tick in front of it as 7, 1 or 4. */
@@ -195,12 +208,13 @@ function parseItemLine(raw: string): ParsedLine | null {
   const line = raw
     .replace(DATE_RX[0], " ")
     .replace(DATE_RX[1], " ")
-    .replace(/[|_]+/g, " ")
+    .replace(/[|_[\]{}]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (line.length < 6 || SKIP_LINE.test(line)) return null;
 
-  let tokens = line.split(" ");
+  // Table rules OCR stuck to numbers: "338.72," "209.60)" -> "338.72" "209.60".
+  let tokens = line.split(" ").map((t) => (/^\d[\d,.]*\d[,.)]+$/.test(t) && !/^\(/.test(t) ? t.replace(/[,.)]+$/, "") : t));
   // Drop leading marks (ticks, bullets) that OCR turned into symbols.
   while (tokens.length && !/[A-Za-z0-9]/.test(tokens[0])) tokens.shift();
   if (tokens.length) tokens[0] = tokens[0].replace(/^[^A-Za-z0-9]+/, "");
@@ -226,21 +240,38 @@ function parseItemLine(raw: string): ParsedLine | null {
   // Leading quantity (up to two number tokens: a tick read as "7" can come first), then an optional stock code.
   let start = 0;
   const leading: string[] = [];
-  while (start < end && leading.length < 2 && /^\d+(?:[.,]\d+)?$/.test(tokens[start])) leading.push(tokens[start++]);
+  while (start < end && leading.length < 2 && /^\d+(?:[.,]\d+)?[-.:,]?$/.test(tokens[start])) leading.push(tokens[start++].replace(/[-.:,]$/, ""));
+  // A tick or smudge read as a short mixed-case word before an ALL-CAPS name ("60 Ny DASH PINK", "Pry VITA COCO").
+  if (start < end - 2 && /^([A-Z]?[a-z]{1,3}|[a-z]{1,2})$/.test(tokens[start]) && /^[A-Z][A-Z0-9]{2,}$/.test(tokens[start + 1]) && /^[A-Z0-9][A-Z0-9-]*$/.test(tokens[start + 2])) start++;
   if (start < end && tokens[start]?.toLowerCase() === "x" && leading.length) start++;
   let code: string | null = null;
   const codeTok = tokens[start]?.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9%]+$/g, "") ?? "";
+  const codeWasUpper = codeTok === codeTok.toUpperCase();
   if (start < end - 1 && CODE_TOKEN.test(codeTok) && !/^\d+[x×]\d/i.test(codeTok)) {
     code = codeTok.replace(/%/g, "").toUpperCase();
     start++;
   }
 
   // Trailing columns between the description and the prices: line number, product code, "CL C"...
-  const descTokens = tokens.slice(start, end);
+  let descTokens = tokens.slice(start, end);
+  // Wholesaler layout "DESCRIPTION 24-330ml 6 06739 CL G": everything after the pack size is columns.
+  const packAt = descTokens.findLastIndex((t) => DASH_PACK.test(t.replace(/[^A-Za-z0-9.]+$/, "")));
+  if (packAt >= 1 && packAt < descTokens.length - 1 && descTokens.length - packAt <= 6 && descTokens.slice(packAt + 1).some((t) => /\d/.test(t))) {
+    const cols = descTokens.slice(packAt + 1);
+    descTokens = descTokens.slice(0, packAt + 1);
+    descTokens[packAt] = descTokens[packAt].replace(/[^A-Za-z0-9.]+$/, "");
+    const colCode = cols.map((t) => t.replace(/^[^A-Za-z0-9]+/, "")).find((t) => /^\d{4,8}$/.test(t));
+    if (colCode) {
+      // A leading "code" here was really the start of the name ("7UP ZERO 330ML CAN").
+      if (code && codeWasUpper) descTokens.unshift(code);
+      code = colCode;
+    }
+  }
   while (descTokens.length > 1 && /^(\d{1,8}|[A-Za-z]{1,2}|[A-Za-z]{1,2}\d{3,7}|[^A-Za-z0-9&].*)$/.test(descTokens[descTokens.length - 1])) {
     const t = descTokens.pop()!;
     if (!code && /^\d{4,8}$/.test(t)) code = t;
   }
+  while (descTokens.length > 1 && !/[A-Za-z0-9]/.test(descTokens[0])) descTokens.shift();
   const description = descTokens.join(" ").replace(/^[-*.#:;,\s]+|[-*.:;,\s]+$/g, "");
   if (!/[A-Za-z]{3,}/.test(description) || (description.match(/[A-Za-z]/g) ?? []).length < 4) return null;
   // Mostly real words, not OCR noise ("CoE EE URS BEES = amSamom ...").
@@ -268,6 +299,13 @@ function parseItemLine(raw: string): ParsedLine | null {
         for (const { q, i } of priceQtys) if (i < ui && close(q * u, t)) consider({ quantity: q, unitCost: u, score: 80 - (ti - ui - 1) });
       }
     }
+  }
+  // The quantity column is unreadable (a tick over it): amount / price gives it when that is a whole number.
+  for (let ui = 0; ui + 1 < prices.length; ui++) {
+    const [u, t] = [prices[ui], prices[ui + 1]];
+    if (!/[.,]\d{2}$/.test(u.text) || !/[.,]\d{2}$/.test(t.text) || !(u.value > 0)) continue;
+    const q = Math.round(t.value / u.value);
+    if (q >= 1 && q <= 999 && Math.abs(q * u.value - t.value) <= 0.011) consider({ quantity: q, unitCost: u.value, score: q > 1 ? 60 : 40 });
   }
   if (!best && prices.length >= 2) {
     // The unit price may be misread ("£2589" for £23.89): take the amount after it as the net and
@@ -337,13 +375,15 @@ export function parseInvoiceText(text: string, knownSuppliers: { id: string; nam
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const lower = text.toLowerCase();
+  // Letters only, so OCR splitting a name ("Bidf ood") still finds it.
+  const letters = (v: string) => v.toLowerCase().replace(/[^a-z]/g, "");
+  const flatText = letters(text);
   const supplier = knownSuppliers
-    .filter((s) => s.name.length >= 3 && lower.includes(s.name.toLowerCase()))
+    .filter((s) => letters(s.name).length >= 4 && flatText.includes(letters(s.name)))
     .sort((a, b) => b.name.length - a.name.length)[0];
   const supplierGuess =
     supplier?.name ??
-    lines.slice(0, 6).find((l) => (l.match(/[A-Za-z]/g) ?? []).length >= 3 && !/invoice|date|tel|page/i.test(l)) ??
+    lines.slice(0, 8).find((l) => (l.match(/[A-Za-z]/g) ?? []).length >= 3 && wordShare(l) >= 0.5 && !/invoice|date|tel|page/i.test(l)) ??
     null;
 
   const items: ParsedLine[] = [];
@@ -365,14 +405,26 @@ export function parseInvoiceText(text: string, knownSuppliers: { id: string; nam
     }
   }
 
-  return {
+  return dropNoise({
     invoiceNumber: findInvoiceNumber(text),
     invoiceDate: findDate(text),
     supplierGuess,
     supplierId: supplier?.id ?? null,
     ...saneTotals(findTotals(lines), items),
     lines: items,
-  };
+  });
+}
+
+/**
+ * Drop lines that can't be items: an unchecked "line" whose amount is a printed total (footer text),
+ * and unchecked lines when the cross-checked lines on their own already add up to the invoice.
+ */
+export function dropNoise<T extends ParsedInvoice>(p: T): T {
+  const printed = [p.total, p.netTotal, p.vatTotal].filter((n): n is number => n !== null);
+  let lines = p.lines.filter((l) => l.checked || !printed.some((n) => Math.abs(l.quantity * l.unitCost - n) < 0.015));
+  const checked = lines.filter((l) => l.checked);
+  if (checked.length < lines.length && linesCheck({ ...p, lines: checked }).matches) lines = checked;
+  return lines.length === p.lines.length ? p : { ...p, lines };
 }
 
 /** What the lines add up to, and whether a printed total confirms it. */
@@ -383,9 +435,83 @@ export function linesCheck(p: ParsedInvoice) {
   return { sum, matches };
 }
 
+/** How alike two lines from different readings are: same price, same quantity, similar words. */
+function lineSimilarity(a: ParsedLine, b: ParsedLine): number {
+  return (
+    (Math.abs(a.unitCost - b.unitCost) < 0.005 ? 2 : 0) +
+    (a.quantity === b.quantity ? 1 : 0) +
+    (Math.abs(a.quantity * a.unitCost - b.quantity * b.unitCost) < 0.015 ? 1 : 0) +
+    2 * dice(a.description, b.description)
+  );
+}
+
+/** How well a name reads: real words count for it, 1-2 letter fragments ("Cg", "AN") against it. */
+function nameQuality(text: string): number {
+  const words = text.split(/\s+/).filter(Boolean);
+  const real = words.filter((w) => /^[A-Za-z][A-Za-z'&.]{2,}$/.test(w.replace(/[,()]/g, "")) && /[aeiouy]/i.test(w)).length;
+  const scraps = words.filter((w) => /^[A-Za-z]{1,2}$/.test(w) && !/^(&|of|in|on|to|by|x)$/i.test(w)).length;
+  return real - scraps * 0.5;
+}
+
+/** Two readings of one line: numbers from whichever was cross-checked, the name from whichever reads better. */
+function mergePair(a: ParsedLine, b: ParsedLine): ParsedLine {
+  const nums = a.checked || !b.checked ? a : b;
+  const words = nameQuality(b.description) > nameQuality(a.description) ? b : a;
+  return {
+    ...nums,
+    description: words.description,
+    code: words.code ?? nums.code ?? (words === a ? b : a).code,
+    packSize: packSizeOf(words.description) ?? nums.packSize ?? (words === a ? b : a).packSize,
+    checked: a.checked || b.checked,
+  };
+}
+
 /**
- * Combine two readings of the same photo: keep the lines from the better one (lines that add up
- * to a printed total, then more cross-checked lines) and fill in totals the other one found.
+ * Line up the lines of two readings in invoice order (the same line can be misread differently in each)
+ * and combine them. With addLines, cross-checked lines only the other reading found are added too.
+ */
+export function mergeLines(primary: ParsedLine[], other: ParsedLine[], addLines = true): ParsedLine[] {
+  const MATCH = 1.8;
+  const n = primary.length;
+  const m = other.length;
+  // Best total similarity aligning primary[i..] with other[j..], keeping order.
+  const dp = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      const sim = lineSimilarity(primary[i], other[j]);
+      dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1], sim >= MATCH ? sim + dp[i + 1][j + 1] : 0);
+    }
+  }
+  const out: ParsedLine[] = [];
+  let [i, j] = [0, 0];
+  while (i < n || j < m) {
+    if (i < n && j < m) {
+      const sim = lineSimilarity(primary[i], other[j]);
+      if (sim >= MATCH && dp[i][j] === sim + dp[i + 1][j + 1]) {
+        out.push(mergePair(primary[i++], other[j++]));
+        continue;
+      }
+      if (dp[i][j] === dp[i + 1][j]) {
+        out.push(primary[i++]);
+        continue;
+      }
+      if (addLines && other[j].checked) out.push(other[j]);
+      j++;
+      continue;
+    }
+    if (i < n) out.push(primary[i++]);
+    else {
+      if (addLines && other[j].checked) out.push(other[j]);
+      j++;
+    }
+  }
+  return out;
+}
+
+/**
+ * Combine two readings of the same photo. Totals are pooled; lines are lined up and merged, so a
+ * quantity one reading lost and a name the other mangled both come out right. When one reading
+ * already adds up to the printed total, its lines are kept as they are and only their names improved.
  */
 export function bestReading<T extends ParsedInvoice>(a: T, b: T): T {
   const pool = { total: a.total ?? b.total, netTotal: a.netTotal ?? b.netTotal, vatTotal: a.vatTotal ?? b.vatTotal };
@@ -395,13 +521,17 @@ export function bestReading<T extends ParsedInvoice>(a: T, b: T): T {
       Object.assign(pool, { total: x.total, netTotal: x.netTotal, vatTotal: x.vatTotal });
     }
   }
-  const rank = (p: T) => {
-    const { matches } = linesCheck({ ...p, ...pool });
-    return (matches ? 1000 : 0) + p.lines.filter((l) => l.checked).length * 10 + p.lines.length;
+  Object.assign(pool, withVat(pool));
+  const rank = (lines: ParsedLine[]) => {
+    const { matches } = linesCheck({ ...a, ...pool, lines });
+    return (matches ? 1000 : 0) + lines.filter((l) => l.checked).length * 10 + lines.length;
   };
-  const lines = rank(b) > rank(a) ? b : a;
-  const pick = <K extends keyof ParsedInvoice>(k: K) => (lines[k] ?? (lines === a ? b : a)[k]) as T[K];
-  return { ...lines, ...pool, invoiceNumber: pick("invoiceNumber"), invoiceDate: pick("invoiceDate"), supplierGuess: pick("supplierGuess") };
+  const [first, second] = rank(b.lines) > rank(a.lines) ? [b, a] : [a, b];
+  const firstAddsUp = Boolean(linesCheck({ ...first, ...pool }).matches);
+  const merged = mergeLines(first.lines, second.lines, !firstAddsUp);
+  const lines = rank(merged) >= rank(first.lines) ? merged : first.lines;
+  const pick = <K extends keyof ParsedInvoice>(k: K) => (first[k] ?? second[k]) as T[K];
+  return dropNoise({ ...first, ...pool, lines, invoiceNumber: pick("invoiceNumber"), invoiceDate: pick("invoiceDate"), supplierGuess: pick("supplierGuess") });
 }
 
 // ---------- matching invoice descriptions to stock items ----------
