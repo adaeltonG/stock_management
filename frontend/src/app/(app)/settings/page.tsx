@@ -196,18 +196,18 @@ function SupplierModal({ supplier, open, onClose, onSaved }: { supplier: Supplie
         </>
       }
     >
-      <form id="supplier-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-        <Field label="Name *" className="sm:col-span-2">
+      <form id="supplier-form" onSubmit={submit} className="grid gap-4 short:gap-3 sm:grid-cols-2">
+        <Field label="Name *">
           <Input required value={f.name} onChange={set("name")} />
+        </Field>
+        <Field label="Email">
+          <Input type="email" value={f.email} onChange={set("email")} />
         </Field>
         <Field label="Contact person">
           <Input value={f.contactName} onChange={set("contactName")} />
         </Field>
         <Field label="Phone">
           <Input value={f.phone} onChange={set("phone")} />
-        </Field>
-        <Field label="Email" className="sm:col-span-2">
-          <Input type="email" value={f.email} onChange={set("email")} />
         </Field>
         <Field label="Notes" className="sm:col-span-2">
           <Textarea rows={2} value={f.notes} onChange={set("notes")} />

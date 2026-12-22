@@ -252,6 +252,15 @@ export function EntryEditor({
             )}
           </div>
 
+          <div className="@container">
+          {/* Wide enough for one row per line: column headings instead of a label on every field. */}
+          <div className="hidden border-b border-gray-100 px-4 py-2 text-xs font-medium text-gray-500 sm:px-5 @3xl:grid @3xl:grid-cols-[2.75rem_minmax(0,1fr)_5rem_10rem_7.5rem_6rem_2rem] @3xl:gap-x-3">
+            <span className="col-start-2">Item</span>
+            <span>Quantity</span>
+            <span>Comes as</span>
+            <span>Price</span>
+            <span className="text-right">Line total</span>
+          </div>
           <ul className="divide-y divide-gray-100">
             {lines.map((l) => (
               <LineRow
@@ -265,6 +274,7 @@ export function EntryEditor({
               />
             ))}
           </ul>
+          </div>
 
           <div className="border-t border-gray-100 px-4 py-3 sm:px-5">
             <Button variant="ghost" onClick={() => setLines((ls) => [...ls, newLine()])}>
@@ -363,24 +373,26 @@ function LineRow({
   const needsItem = !l.item && filled;
 
   return (
-    <li className={clsx("px-4 py-4 sm:px-5", needsItem && "bg-amber-50/50")}>
-      <div className="flex gap-3">
+    <li className={clsx("px-4 py-4 sm:px-5 @3xl:grid @3xl:grid-cols-[2.75rem_minmax(0,1fr)_5rem_10rem_7.5rem_6rem_2rem] @3xl:items-start @3xl:gap-x-3 @3xl:py-3", needsItem && "bg-amber-50/50")}>
+      <div className="flex gap-3 @3xl:contents">
         {l.item ? (
-          <ItemPhoto item={l.item} className="size-12 shrink-0 rounded-md sm:size-14" />
+          <ItemPhoto item={l.item} className="size-12 shrink-0 rounded-md sm:size-14 @3xl:col-start-1 @3xl:row-start-1 @3xl:size-11 short:@3xl:size-9" />
         ) : (
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-md border border-dashed border-amber-300 bg-white text-amber-500 sm:size-14">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-md border border-dashed border-amber-300 bg-white text-amber-500 sm:size-14 @3xl:col-start-1 @3xl:row-start-1 @3xl:size-11 short:@3xl:size-9">
             <ImageIcon className="size-5" />
           </div>
         )}
-        <div className="min-w-0 flex-1">
-          <ItemPicker value={l.item} onChange={onPick} placeholder={filled ? "Which stock item is this?" : "Search item name, SKU or barcode…"} />
+        <div className="min-w-0 flex-1 @3xl:contents">
+          <div className="@3xl:col-start-2 @3xl:row-start-1">
+            <ItemPicker value={l.item} onChange={onPick} placeholder={filled ? "Which stock item is this?" : "Search item name, SKU or barcode…"} />
+          </div>
           {l.description && (!l.item || l.description !== l.item.name) && (
-            <p className="mt-1.5 text-xs leading-snug text-gray-500">
+            <p className="mt-1.5 text-xs leading-snug text-gray-500 @3xl:col-span-5 @3xl:col-start-2 @3xl:row-start-2">
               <span className="text-gray-400">On invoice:</span> <span className="text-gray-700">{l.description}</span>
             </p>
           )}
           {(suggestions?.length || onCreate) && !l.item ? (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 @3xl:col-span-5 @3xl:col-start-2 @3xl:row-start-3">
               {suggestions?.map((s) => (
                 <button
                   key={s.id}
@@ -403,18 +415,18 @@ function LineRow({
             </div>
           ) : null}
         </div>
-        <button type="button" onClick={onRemove} className="-mr-2 -mt-1 self-start p-2 text-gray-400 hover:text-red-600" aria-label="Remove line">
+        <button type="button" onClick={onRemove} className="-mr-2 -mt-1 self-start p-2 text-gray-400 hover:text-red-600 @3xl:col-start-7 @3xl:row-start-1 @3xl:m-0 @3xl:mt-1 short:@3xl:mt-0" aria-label="Remove line">
           <Trash2 className="size-4" />
         </button>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,7rem)_minmax(0,12rem)_minmax(0,8rem)_1fr] sm:items-end sm:pl-17">
-        <label>
-          <span className="mb-1 block text-xs font-medium text-gray-500">Quantity</span>
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,7rem)_minmax(0,12rem)_minmax(0,8rem)_1fr] sm:items-end sm:pl-17 @3xl:contents">
+        <label className="@3xl:col-start-3 @3xl:row-start-1">
+          <span className="mb-1 block text-xs font-medium text-gray-500 @3xl:sr-only">Quantity</span>
           <Input type="number" inputMode="decimal" step="any" min="0" value={l.quantity} onChange={(e) => onChange({ quantity: e.target.value })} />
         </label>
-        <label>
-          <span className="mb-1 block text-xs font-medium text-gray-500">Comes as</span>
+        <label className="@3xl:col-start-4 @3xl:row-start-1">
+          <span className="mb-1 block text-xs font-medium text-gray-500 @3xl:sr-only">Comes as</span>
           <div className="relative">
             <Select value={String(l.packSize)} onChange={(e) => onChange({ packSize: Number(e.target.value) || 1 })} className="appearance-none pr-8">
               {packOptions(l).map((o) => (
@@ -426,8 +438,8 @@ function LineRow({
             <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
           </div>
         </label>
-        <label>
-          <span className="mb-1 block text-xs font-medium text-gray-500">Price {inPacks ? `per ${packName(l.packSize, l.item?.packs).toLowerCase()}` : "each"}</span>
+        <label className="@3xl:col-start-5 @3xl:row-start-1">
+          <span className="mb-1 block text-xs font-medium text-gray-500 @3xl:sr-only">Price {inPacks ? `per ${packName(l.packSize, l.item?.packs).toLowerCase()}` : "each"}</span>
           <MoneyInput
             placeholder="0.00"
             value={l.unitCost}
@@ -435,17 +447,18 @@ function LineRow({
             onBlur={() => l.unitCost.trim() && onChange({ unitCost: priceText(l.unitCost) })}
           />
         </label>
-        <div className="flex flex-col items-end justify-end text-right">
-          <span className="text-xs text-gray-500">Line total</span>
-          <span className="flex h-11 items-center font-semibold tabular-nums">{money(lineTotal)}</span>
+        <div className="flex flex-col items-end justify-end text-right @3xl:col-start-6 @3xl:row-start-1">
+          <span className="text-xs text-gray-500 @3xl:hidden">Line total</span>
+          <span className="flex h-11 items-center font-semibold tabular-nums short:@3xl:h-9">{money(lineTotal)}</span>
         </div>
       </div>
 
       {(inPacks && num(l.quantity) > 0) || l.flagged ? (
-        <div className="mt-2 space-y-1 text-xs sm:pl-17">
+        <div className="mt-2 space-y-1 text-xs sm:pl-17 @3xl:col-span-5 @3xl:col-start-2 @3xl:row-start-4 @3xl:pl-0">
           {inPacks && num(l.quantity) > 0 && (
             <p className="text-gray-600">
               Adds <span className="font-semibold text-gray-900">{units(num(l.quantity) * l.packSize, unit)}</span> to stock
+              <span className="hidden @3xl:inline"> · price per {packName(l.packSize, l.item?.packs).toLowerCase()}</span>
             </p>
           )}
           {l.flagged && (

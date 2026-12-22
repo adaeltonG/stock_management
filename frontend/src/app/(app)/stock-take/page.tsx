@@ -136,7 +136,7 @@ function StartModal({ open, onClose }: { open: boolean; onClose: () => void }) {
         </>
       }
     >
-      <form id="start-take" onSubmit={submit} className="space-y-4">
+      <form id="start-take" onSubmit={submit} className="space-y-4 short:space-y-3">
         <Field label="Name">
           <Input required value={name} onChange={(e) => setName(e.target.value)} />
         </Field>

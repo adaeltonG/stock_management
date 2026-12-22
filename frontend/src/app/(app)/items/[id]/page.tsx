@@ -281,7 +281,7 @@ function AdjustModal({ item, open, onClose, onDone }: { item: Item; open: boolea
         </>
       }
     >
-      <form id="adjust-form" onSubmit={submit} className="space-y-4">
+      <form id="adjust-form" onSubmit={submit} className="space-y-4 short:space-y-3">
         <p className="text-sm text-gray-600">
           Currently <strong>{qty(item.quantity)} {item.unit}</strong> in stock. Enter the correct quantity.
         </p>

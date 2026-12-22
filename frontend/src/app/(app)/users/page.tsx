@@ -133,24 +133,21 @@ function UserModal({ user, open, isSelf, onClose, onSaved }: { user: User | null
         </>
       }
     >
-      <form id="user-form" onSubmit={submit} className="space-y-4">
+      <form id="user-form" onSubmit={submit} className="grid gap-4 short:gap-3 sm:grid-cols-2">
         <Field label="Full name">
           <Input required value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Email or username (used to sign in)">
+        <Field label="Sign-in email or username">
           <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <Field label="Role" hint={ROLE_INFO[role]}>
+        <Field label="Role" hint={ROLE_INFO[role]} className="sm:col-span-2">
           <Select value={role} disabled={isSelf} onChange={(e) => setRole(e.target.value as Role)}>
             <option value="STAFF">Staff</option>
             <option value="MANAGER">Manager</option>
             <option value="ADMIN">Admin</option>
           </Select>
         </Field>
-        <Field
-          label="Building"
-          hint={buildingId ? "Only sees and works in this building." : "Can switch between all buildings with the switcher at the top."}
-        >
+        <Field label="Building">
           <Select value={buildingId} disabled={isSelf} onChange={(e) => setBuildingId(e.target.value)}>
             <option value="">All buildings</option>
             {buildings.map((b) => (
@@ -160,11 +157,19 @@ function UserModal({ user, open, isSelf, onClose, onSaved }: { user: User | null
             ))}
           </Select>
         </Field>
-        <Field label={user ? "New password (leave blank to keep)" : "Password"} hint="At least 8 characters">
-          <Input type="password" autoComplete="new-password" required={!user} minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Field label={user ? "New password" : "Password"}>
+          <Input
+            type="password"
+            autoComplete="new-password"
+            required={!user}
+            minLength={8}
+            placeholder={user ? "Leave blank to keep" : "At least 8 characters"}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
         </Field>
         {user && !isSelf && (
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
             <input type="checkbox" className="size-5 accent-brand-700" checked={active} onChange={(e) => setActive(e.target.checked)} />
             Account active (untick to block sign in)
           </label>
