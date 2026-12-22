@@ -84,15 +84,27 @@ stockEntriesRouter.get("/", async (req, res) => {
   if (supplierId) where.supplierId = supplierId;
   const from = qDate(req, "from");
   const to = qDate(req, "to", true);
-  if (from || to) where.createdAt = { gte: from, lte: to };
-  const search = q(req, "q");
-  if (search) {
-    where.OR = [
-      { invoiceNumber: { contains: search, mode: "insensitive" } },
-      { supplier: { name: { contains: search, mode: "insensitive" } } },
-      { notes: { contains: search, mode: "insensitive" } },
-    ];
+  // The day it arrived: the invoice date, or the day it was entered when the invoice has none.
+  const and: Prisma.StockEntryWhereInput[] = [];
+  if (from || to) {
+    and.push({ OR: [{ invoiceDate: { gte: from, lte: to } }, { invoiceDate: null, createdAt: { gte: from, lte: to } }] });
   }
+  const search = q(req, "q")?.trim();
+  if (search) {
+    const has = { contains: search, mode: "insensitive" as const };
+    and.push({
+      OR: [
+        { invoiceNumber: has },
+        { supplier: { name: has } },
+        { notes: has },
+        // A product on the delivery, as read from the invoice or as the matched stock item.
+        { lines: { some: { OR: [{ description: has }, { item: { name: has } }, { item: { sku: has } }] } } },
+      ],
+    });
+  }
+  const source = q(req, "source");
+  if (source === "INVOICE_SCAN" || source === "MANUAL") where.source = source;
+  if (and.length) where.AND = and;
   const [entries, total] = await Promise.all([
     prisma.stockEntry.findMany({
       where,
@@ -107,7 +119,7 @@ stockEntriesRouter.get("/", async (req, res) => {
     }),
     prisma.stockEntry.count({ where }),
   ]);
-  res.json({ entries, total, page, pageSize });
+  res.json({ entries: entries.map(({ imagePath, ...e }) => ({ ...e, hasImage: Boolean(imagePath) })), total, page, pageSize });
 });
 
 async function matchableItems() {
@@ -188,6 +200,14 @@ stockEntriesRouter.get("/:id/image", async (req, res) => {
   assertCanSee(req, entry);
   const file = path.join(invoiceDir, path.basename(entry.imagePath));
   if (!fs.existsSync(file)) throw notFound("Image");
+  // A delivery's photo never changes once taken, so the browser can keep it.
+  res.set("Cache-Control", "private, max-age=86400");
+  if (q(req, "size") === "thumb") {
+    // Small copy for lists: the full photo is ~2400px.
+    const thumb = await sharp(file, { failOn: "none" }).resize({ width: 240, height: 320, fit: "inside" }).jpeg({ quality: 75 }).toBuffer();
+    res.type("jpeg").send(thumb);
+    return;
+  }
   res.sendFile(file);
 });
 
