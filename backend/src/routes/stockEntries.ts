@@ -388,7 +388,9 @@ stockEntriesRouter.post("/scan", upload.single("image"), async (req, res) => {
     const itemId = learnedId ?? (best && best.score >= AUTO_MATCH_THRESHOLD ? best.item.id : null);
     // "12x330ml" on the invoice: the quantity is in cases of 12, unless the item itself is counted in cases.
     const item = items.find((i) => i.id === itemId);
-    const countedInPacks = item && /^(case|box|pack|tray|crate|carton|outer)s?$/i.test(item.unit);
+    // A pack of that size on the item itself settles it: Vita Coco is counted in cartons and comes in a "Case 12".
+    const hasThatPack = item?.packs.some((p) => Number(p.size) === l.packSize);
+    const countedInPacks = item && !hasThatPack && /^(case|box|pack|tray|crate|outer)s?$/i.test(item.unit);
     const packSize = l.packSize && !countedInPacks ? l.packSize : 1;
     return { description, quantity: l.quantity, unitCost: l.unitCost, packSize, itemId, flagged: !l.checked };
   });
