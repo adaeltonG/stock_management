@@ -63,6 +63,10 @@ export interface Item {
   /** Photo token for the image URL; null when the item has no photo. */
   image: string | null;
   packs?: ItemPack[];
+  /** True when offered in every building, including ones added later. */
+  allBuildings?: boolean;
+  /** The buildings it is offered in when allBuildings is false. */
+  buildings?: { id: string; name: string }[];
   /** Stock in every building (item detail only). */
   stocks?: { quantity: string; reorderLevel: string; building: { id: string; name: string } }[];
 }

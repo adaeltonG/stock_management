@@ -6,13 +6,17 @@ import { Plus, ScanLine, X } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { num } from "@/lib/format";
 import type { Category, Item, Supplier } from "@/lib/types";
-import { Button, Field, Input, Modal, Select, Textarea } from "./ui";
+import { Button, Field, Input, Modal, MoneyInput, Select } from "./ui";
 import { CameraScanner, scanFeedback } from "./scanner";
+import { BuildingsSelect } from "./BuildingsSelect";
 import { useToast } from "./toast";
 import { useDialog } from "@/components/dialog";
 import { useBuilding } from "@/lib/building";
 
 const UNITS = ["unit", "each", "piece", "box", "case", "pack", "bottle", "can", "pot", "bar", "bag", "kg", "g", "litre", "ml", "roll", "pair", "set"];
+
+/** Description fills what is left of its row, after the per-building fields shown. */
+const DESC_SPAN = ["sm:col-span-2 lg:col-span-3", "lg:col-span-2", "sm:col-span-2 lg:col-span-1"];
 
 /** Values to start a new item with, e.g. from an invoice line. */
 export type ItemPreset = Partial<{ name: string; unit: string; supplierId: string; costPrice: number; packs: { name: string; size: number }[] }>;
@@ -48,7 +52,7 @@ export function ItemForm({
     setForm(initial(item, preset));
   }
 
-  const set = (k: Exclude<keyof ReturnType<typeof initial>, "packs">) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: Exclude<keyof ReturnType<typeof initial>, "packs" | "buildingIds">) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function addCategory() {
     const name = await dialog.prompt({ title: "New category", placeholder: "Category name", confirmLabel: "Add category" });
@@ -61,6 +65,11 @@ export function ItemForm({
       toast(errorMessage(e), "error");
     }
   }
+
+  // Reorder level and opening stock belong to the building in the switcher, so only ask when it is offered there.
+  const here = form.buildingIds.length === 0 || form.buildingIds.includes(building.id);
+  const startIds = initial(item).buildingIds;
+  const availabilityChanged = form.buildingIds.length !== startIds.length || form.buildingIds.some((b) => !startIds.includes(b));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -75,9 +84,11 @@ export function ItemForm({
         categoryId: form.categoryId || null,
         supplierId: form.supplierId || null,
         costPrice: num(form.costPrice),
-        reorderLevel: num(form.reorderLevel),
+        ...(here ? { reorderLevel: num(form.reorderLevel) } : {}),
+        // Only sent when changed, so saving other fields never touches buildings this user can't see.
+        ...(!item || availabilityChanged ? { buildingIds: form.buildingIds } : {}),
         packs: form.packs.filter((p) => p.name.trim() || p.size).map((p) => ({ name: p.name.trim(), size: num(p.size) })),
-        ...(item ? {} : { quantity: num(form.quantity) }),
+        ...(item ? {} : { quantity: here ? num(form.quantity) : 0 }),
       };
       const res = item
         ? await api<{ item: Item }>(`/items/${item.id}`, { method: "PATCH", body })
@@ -110,23 +121,26 @@ export function ItemForm({
         </>
       }
     >
-      <form id="item-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+      <form id="item-form" onSubmit={submit} className="grid gap-4 short:gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Name *" className="sm:col-span-2">
           <Input required value={form.name} onChange={set("name")} autoFocus />
         </Field>
-        <Field label="SKU / code" hint={item ? undefined : "Leave blank to generate one"}>
-          <Input value={form.sku} onChange={set("sku")} />
+        <Field label="Available in" className="sm:col-span-2 lg:col-span-1">
+          <BuildingsSelect value={form.buildingIds} onChange={(buildingIds) => setForm((f) => ({ ...f, buildingIds }))} extra={item?.buildings} />
+        </Field>
+        <Field label="SKU / code">
+          <Input value={form.sku} onChange={set("sku")} placeholder={item ? undefined : "Automatic"} />
         </Field>
         <Field label="Barcode">
           <div className="flex gap-2">
             <Input value={form.barcode} onChange={set("barcode")} data-scanner="true" placeholder="Scan or type" />
-            <Button type="button" variant="secondary" onClick={() => setScanning((s) => !s)} aria-label="Scan barcode with camera">
+            <Button type="button" variant="secondary" className="shrink-0 px-3" onClick={() => setScanning((s) => !s)} aria-label="Scan barcode with camera">
               <ScanLine className="size-5" />
             </Button>
           </div>
         </Field>
         {scanning && (
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 lg:col-span-3">
             <CameraScanner
               onScan={(code) => {
                 scanFeedback();
@@ -138,7 +152,7 @@ export function ItemForm({
         )}
         <Field label="Category">
           <div className="flex gap-2">
-            <Select value={form.categoryId} onChange={set("categoryId")}>
+            <Select value={form.categoryId} onChange={set("categoryId")} className="min-w-0 flex-1">
               <option value="">No category</option>
               {cats?.categories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -146,7 +160,7 @@ export function ItemForm({
                 </option>
               ))}
             </Select>
-            <Button type="button" variant="secondary" onClick={addCategory}>
+            <Button type="button" variant="secondary" className="shrink-0 px-3" onClick={addCategory}>
               New
             </Button>
           </div>
@@ -170,63 +184,68 @@ export function ItemForm({
           </datalist>
         </Field>
         <Field label="Cost price (per unit)">
-          <Input type="number" inputMode="decimal" step="0.01" min="0" value={form.costPrice} onChange={set("costPrice")} />
+          <MoneyInput value={form.costPrice} onChange={set("costPrice")} />
         </Field>
-        <Field label={`Reorder level · ${building.name}`} hint="You'll be warned when stock in this building falls to this level">
-          <Input type="number" inputMode="decimal" step="any" min="0" value={form.reorderLevel} onChange={set("reorderLevel")} />
-        </Field>
-        {!item && (
+        {here && (
+          <Field label={`Reorder level · ${building.name}`}>
+            <Input type="number" inputMode="decimal" step="any" min="0" value={form.reorderLevel} onChange={set("reorderLevel")} />
+          </Field>
+        )}
+        {!item && here && (
           <Field label={`Opening quantity · ${building.name}`}>
             <Input type="number" inputMode="decimal" step="any" min="0" value={form.quantity} onChange={set("quantity")} />
           </Field>
         )}
-        <div className="sm:col-span-2">
-          <span className="mb-1.5 block text-[13px] font-medium text-gray-600">Pack sizes</span>
-          <p className="mb-2 text-xs text-gray-500">
-            How else this item comes, e.g. Pack of 24. Staff choose Single or a pack when taking stock out. Stock is always counted in single {form.unit || "unit"}s.
-          </p>
-          <div className="space-y-2">
-            {form.packs.map((p, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <Input
-                  aria-label="Pack name"
-                  placeholder="Name, e.g. Pack or Case"
-                  value={p.name}
-                  onChange={(e) => setForm((f) => ({ ...f, packs: f.packs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) }))}
-                />
-                <span className="shrink-0 text-sm text-gray-500">of</span>
-                <Input
-                  aria-label="Units in this pack"
-                  type="number"
-                  inputMode="decimal"
-                  step="any"
-                  min="0"
-                  placeholder="24"
-                  className="w-24"
-                  value={p.size}
-                  onChange={(e) => setForm((f) => ({ ...f, packs: f.packs.map((x, j) => (j === i ? { ...x, size: e.target.value } : x)) }))}
-                />
-                <span className="w-14 shrink-0 truncate text-sm text-gray-500">{form.unit || "unit"}</span>
-                <button
-                  type="button"
-                  onClick={() => setForm((f) => ({ ...f, packs: f.packs.filter((_, j) => j !== i) }))}
-                  className="shrink-0 rounded p-2 text-gray-400 hover:text-red-600"
-                  aria-label="Remove pack size"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-            ))}
+        <Field label="Description / notes" className={DESC_SPAN[(here ? 1 : 0) + (!item && here ? 1 : 0)]}>
+          <Input value={form.description} onChange={set("description")} />
+        </Field>
+        <div className="sm:col-span-2 lg:col-span-3">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[13px] font-medium text-gray-600">Pack sizes</span>
+            {form.packs.length < 10 && (
+              <Button type="button" variant="ghost" size="sm" className="-my-1 h-8" onClick={() => setForm((f) => ({ ...f, packs: [...f.packs, { name: "Pack", size: "" }] }))}>
+                <Plus className="size-4" /> Add pack size
+              </Button>
+            )}
           </div>
-          {form.packs.length < 10 && (
-            <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => setForm((f) => ({ ...f, packs: [...f.packs, { name: "Pack", size: "" }] }))}>
-              <Plus className="size-4" /> Add pack size
-            </Button>
+          {form.packs.length === 0 ? (
+            <p className="text-sm text-gray-400">Single {form.unit || "unit"}s only</p>
+          ) : (
+            <div className="grid gap-x-6 gap-y-2 lg:grid-cols-2">
+              {form.packs.map((p, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <Input
+                    aria-label="Pack name"
+                    placeholder="Pack or Case"
+                    value={p.name}
+                    onChange={(e) => setForm((f) => ({ ...f, packs: f.packs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) }))}
+                  />
+                  <span className="shrink-0 text-sm text-gray-500">of</span>
+                  <Input
+                    aria-label="Units in this pack"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    min="0"
+                    placeholder="24"
+                    className="w-20 shrink-0"
+                    value={p.size}
+                    onChange={(e) => setForm((f) => ({ ...f, packs: f.packs.map((x, j) => (j === i ? { ...x, size: e.target.value } : x)) }))}
+                  />
+                  <span className="w-12 shrink-0 truncate text-sm text-gray-500">{form.unit || "unit"}</span>
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, packs: f.packs.filter((_, j) => j !== i) }))}
+                    className="shrink-0 rounded p-2 text-gray-400 hover:text-red-600"
+                    aria-label="Remove pack size"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
         </div>
-        <Field label="Description / notes" className="sm:col-span-2">
-          <Textarea rows={2} value={form.description} onChange={set("description")} />
-        </Field>
       </form>
     </Modal>
   );
@@ -244,6 +263,8 @@ type FormState = {
   reorderLevel: string;
   quantity: string;
   packs: { name: string; size: string }[];
+  /** Empty means every building. */
+  buildingIds: string[];
 };
 
 function initial(item?: Item | null, preset?: ItemPreset | null): FormState {
@@ -269,5 +290,6 @@ function initial(item?: Item | null, preset?: ItemPreset | null): FormState {
     reorderLevel: item ? String(num(item.reorderLevel)) : "",
     quantity: "",
     packs: (item?.packs ?? []).map((p) => ({ name: p.name, size: String(num(p.size)) })),
+    buildingIds: item && item.allBuildings === false ? (item.buildings ?? []).map((b) => b.id) : [],
   };
 }

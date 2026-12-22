@@ -1,5 +1,5 @@
 import { prisma, Prisma } from "../db.js";
-import { round2, round3 } from "../lib/stock.js";
+import { round2, round3, shownIn } from "../lib/stock.js";
 
 /**
  * Data for the visual analytics on the Reports page.
@@ -86,7 +86,7 @@ export async function buildAnalytics({ months, categoryId, buildingId }: { month
         WHERE s."buildingId" = ${buildingId} AND i."active" = true ${catSql}`,
 
       prisma.itemStock.count({
-        where: { buildingId, item: itemWhere, reorderLevel: { gt: 0 }, quantity: { lte: prisma.itemStock.fields.reorderLevel } },
+        where: { ...shownIn(buildingId), AND: [{ item: itemWhere }], reorderLevel: { gt: 0 }, quantity: { lte: prisma.itemStock.fields.reorderLevel } },
       }),
     ]);
 

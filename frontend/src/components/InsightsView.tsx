@@ -122,6 +122,7 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
                 reference={{ label: "Average", value: data.kpis.avgMonthlyUsed }}
                 faded={data.monthly.flatMap((x, i) => (x.partial ? [i] : []))}
                 format={m}
+                axisPrefix="£"
               />
             </ChartCard>
 
@@ -175,6 +176,7 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
                 ]}
                 faded={data.monthly.flatMap((x, i) => (x.partial ? [i] : []))}
                 format={m}
+                axisPrefix="£"
                 height={220}
               />
             </ChartCard>
@@ -186,6 +188,7 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
                 tooltipTitles={WEEKDAYS.map((d) => dayName(d, "long"))}
                 series={[{ name: "Used", color: BRAND, values: WEEKDAYS.map((d) => data.weekday.find((w) => w.dow === d)?.value ?? 0) }]}
                 format={m}
+                axisPrefix="£"
                 height={220}
               />
             </ChartCard>

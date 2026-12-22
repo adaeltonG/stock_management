@@ -7,8 +7,8 @@ import { config } from "../config.js";
 import { imageUpload } from "../lib/upload.js";
 import { z } from "zod";
 import { prisma, Prisma } from "../db.js";
-import { badRequest, notFound, onlySent, param, q, qInt } from "../lib/http.js";
-import { applyMovement, ensureStocks, nextSku, round3, stockOf } from "../lib/stock.js";
+import { badRequest, HttpError, notFound, onlySent, param, q, qInt } from "../lib/http.js";
+import { applyMovement, availableIn, ensureStocks, nextSku, round3, shownIn, stockOf } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
 import { bid } from "../middleware/building.js";
 
@@ -21,6 +21,7 @@ const itemInclude = {
   category: { select: { id: true, name: true } },
   supplier: { select: { id: true, name: true } },
   packs: { orderBy: [{ sortOrder: "asc" }, { size: "asc" }], select: { id: true, name: true, size: true } },
+  buildings: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } },
 } satisfies Prisma.ItemInclude;
 
 /** Replace the stored file name with a short token the frontend puts in the photo URL (changes with each new photo). */
@@ -92,6 +93,7 @@ itemsRouter.get("/", async (req, res) => {
   const dir = q(req, "dir") === "desc" ? "desc" : "asc";
   const where: Prisma.ItemStockWhereInput = {
     ...stockWhere(bid(req), q(req, "status")),
+    AND: [shownIn(bid(req))],
     item: itemWhere({
       search: q(req, "q"),
       categoryId: q(req, "categoryId"),
@@ -126,8 +128,11 @@ itemsRouter.get("/lookup", async (req, res) => {
     },
     include: itemInclude,
   });
-  if (!item) throw notFound(`No item with barcode or SKU "${code}"`);
-  res.json({ item: await withStock(item, bid(req)) });
+  if (!item) throw new HttpError(404, `No item with barcode or SKU "${code}"`);
+  const found = await withStock(item, bid(req));
+  const offered = await prisma.item.count({ where: { id: item.id, ...availableIn(bid(req)) } });
+  if (!offered && found.quantity === 0) throw new HttpError(404, `${item.name} isn't available at ${req.building!.name}`);
+  res.json({ item: found });
 });
 
 itemsRouter.get("/:id", async (req, res) => {
@@ -170,6 +175,8 @@ const itemSchema = z.object({
   costPrice: num.min(0).default(0),
   reorderLevel: num.min(0).default(0),
   active: z.boolean().optional(),
+  // Buildings the item is offered in; empty or null means every building, including future ones.
+  buildingIds: z.array(z.string().min(1)).max(100).nullish(),
   // Replaces all pack sizes of the item when given.
   packs: z
     .array(z.object({ name: z.string().trim().min(1, "Give each pack a name").max(40), size: num.positive("Pack size must be more than 0") }))
@@ -179,17 +186,32 @@ const itemSchema = z.object({
 
 const packRows = (packs: { name: string; size: number }[]) => packs.map((p, i) => ({ name: p.name, size: p.size, sortOrder: i }));
 
+/** Availability fields for a create or update; checks every building exists. */
+async function availability(tx: Prisma.TransactionClient, buildingIds: string[] | null | undefined) {
+  const ids = [...new Set(buildingIds ?? [])];
+  if (ids.length && (await tx.building.count({ where: { id: { in: ids } } })) !== ids.length) throw badRequest("Unknown building");
+  return { allBuildings: ids.length === 0, buildings: { set: ids.map((id) => ({ id })) } };
+}
+
 itemsRouter.post("/", requireRole("MANAGER"), async (req, res) => {
   const body = itemSchema.extend({ quantity: num.min(0).default(0) }).parse(req.body);
-  const { quantity, reorderLevel, packs, ...data } = body;
+  const { quantity, reorderLevel, packs, buildingIds, ...data } = body;
   const buildingId = bid(req);
   const item = await prisma.$transaction(async (tx) => {
+    const { allBuildings, buildings } = await availability(tx, buildingIds);
     const created = await tx.item.create({
-      data: { ...data, sku: data.sku ?? (await nextSku(tx)), packs: packs?.length ? { create: packRows(packs) } : undefined },
+      data: {
+        ...data,
+        sku: data.sku ?? (await nextSku(tx)),
+        allBuildings,
+        buildings: { connect: buildings.set },
+        packs: packs?.length ? { create: packRows(packs) } : undefined,
+      },
     });
     // Same reorder level everywhere to start with; each building can change its own later.
     await ensureStocks(tx, [created.id], reorderLevel);
-    if (quantity > 0) {
+    // Opening stock only goes into this building when the item is offered here.
+    if (quantity > 0 && (allBuildings || buildings.set.some((b) => b.id === buildingId))) {
       await applyMovement(tx, {
         itemId: created.id,
         buildingId,
@@ -206,7 +228,7 @@ itemsRouter.post("/", requireRole("MANAGER"), async (req, res) => {
 });
 
 itemsRouter.patch("/:id", requireRole("MANAGER"), async (req, res) => {
-  const { reorderLevel, packs, ...data } = onlySent(itemSchema.partial().parse(req.body), req.body);
+  const { reorderLevel, packs, buildingIds, ...data } = onlySent(itemSchema.partial().parse(req.body), req.body);
   if (data.sku === null) delete data.sku; // SKU cannot be cleared
   const id = param(req, "id");
   const item = await prisma.$transaction(async (tx) => {
@@ -215,6 +237,7 @@ itemsRouter.patch("/:id", requireRole("MANAGER"), async (req, res) => {
       data: {
         ...(data as Prisma.ItemUncheckedUpdateInput),
         ...(packs ? { packs: { deleteMany: {}, create: packRows(packs) } } : {}),
+        ...(buildingIds !== undefined ? await availability(tx, buildingIds) : {}),
       },
       include: itemInclude,
     });

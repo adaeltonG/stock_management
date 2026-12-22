@@ -7,7 +7,7 @@ import { config } from "../config.js";
 import { prisma, Prisma } from "../db.js";
 import { badRequest, forbidden, notFound, onlySent, param, q, qDate, qInt } from "../lib/http.js";
 import { imageUpload as upload } from "../lib/upload.js";
-import { applyMovement, round2 } from "../lib/stock.js";
+import { applyMovement, availableIn, round2 } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
 import { assertBuildingAccess, bid } from "../middleware/building.js";
 import { cropToText, recognizeText } from "../services/ocr.js";
@@ -122,9 +122,9 @@ stockEntriesRouter.get("/", async (req, res) => {
   res.json({ entries: entries.map(({ imagePath, ...e }) => ({ ...e, hasImage: Boolean(imagePath) })), total, page, pageSize });
 });
 
-async function matchableItems() {
+async function matchableItems(buildingId: string) {
   return prisma.item.findMany({
-    where: { active: true },
+    where: { active: true, ...availableIn(buildingId) },
     select: {
       id: true,
       name: true,
@@ -181,7 +181,7 @@ stockEntriesRouter.get("/:id", async (req, res) => {
   const suggestions: Record<string, unknown[]> = {};
   const unmatched = entry.status === "DRAFT" ? entry.lines.filter((l) => !l.itemId && l.description) : [];
   if (unmatched.length) {
-    const items = await matchableItems();
+    const items = await matchableItems(entry.buildingId);
     for (const l of unmatched) {
       // Match on the description without the supplier's stock code in front.
       suggestions[l.id] = rankMatches(l.description!.replace(/^[A-Z]{1,4}\d[A-Z0-9]{2,10} /, ""), items).map(({ item: { imagePath, barcode: _b, ...item }, score }) => ({
@@ -396,7 +396,7 @@ stockEntriesRouter.post("/scan", upload.single("image"), async (req, res) => {
   if (!good(reading)) await consider(zoomed ?? stored, "flat");
   const { parsed, text, confidence } = reading;
 
-  const items = await matchableItems();
+  const items = await matchableItems(bid(req));
   const learned = await learnedMatches(
     parsed.lines.map((l) => (l.code ? `${l.code} ${l.description}` : l.description)),
     parsed.supplierId,

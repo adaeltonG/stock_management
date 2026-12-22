@@ -5,8 +5,11 @@ export const num = (v: unknown): number => {
 
 export const qty = (v: unknown) => num(v).toLocaleString(undefined, { maximumFractionDigits: 3 });
 
-export const money = (v: unknown) =>
-  num(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Pounds, to the penny: "£1,234.50", "-£3.20". */
+export const money = (v: unknown) => {
+  const n = num(v);
+  return `${n < 0 ? "-" : ""}£${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
 
 /** A price for an input box: "17.80" rather than "17.8"; prices with more decimals (0.925) keep them. */
 export const priceText = (v: unknown) => {

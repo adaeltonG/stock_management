@@ -10,7 +10,7 @@ import { withBase } from "@/lib/base";
 import { money, num, packName, priceText, qty, units } from "@/lib/format";
 import type { Item, ItemPack, StockEntry, Supplier } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
-import { Button, Card, Field, Input, Select, Textarea } from "./ui";
+import { Button, Card, Field, Input, MoneyInput, Select, Textarea } from "./ui";
 import { ItemPicker } from "./ItemPicker";
 import { ItemPhoto } from "./ItemPhoto";
 import { ItemForm, type ItemPreset } from "./ItemForm";
@@ -428,11 +428,7 @@ function LineRow({
         </label>
         <label>
           <span className="mb-1 block text-xs font-medium text-gray-500">Price {inPacks ? `per ${packName(l.packSize, l.item?.packs).toLowerCase()}` : "each"}</span>
-          <Input
-            type="number"
-            inputMode="decimal"
-            step="0.01"
-            min="0"
+          <MoneyInput
             placeholder="0.00"
             value={l.unitCost}
             onChange={(e) => onChange({ unitCost: e.target.value })}
@@ -501,17 +497,14 @@ function InvoiceTotals({ total, vat, onVat, entry }: { total: number; vat: strin
             <label htmlFor="invoice-vat">VAT</label>
           </dt>
           <dd>
-            <Input
+            <MoneyInput
               id="invoice-vat"
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
               placeholder="0.00"
               value={vat}
               onChange={(e) => onVat(e.target.value)}
               onBlur={() => vat.trim() && onVat(priceText(vat))}
-              className="h-10! w-28 text-right tabular-nums"
+              wrapperClassName="ml-auto w-28"
+              className="h-10! text-right tabular-nums"
             />
           </dd>
         </div>

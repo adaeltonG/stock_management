@@ -2,7 +2,7 @@ import PDFDocument from "pdfkit";
 import { stringify } from "csv-stringify/sync";
 import type { ColumnFormat, Report } from "./reports.js";
 
-const CURRENCY = process.env.CURRENCY_SYMBOL ?? "";
+const CURRENCY = process.env.CURRENCY_SYMBOL || "£";
 
 export function formatValue(value: unknown, format: ColumnFormat = "text"): string {
   if (value === null || value === undefined || value === "") return "";

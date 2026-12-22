@@ -1,15 +1,16 @@
 import { Router } from "express";
 import { prisma } from "../db.js";
-import { round2 } from "../lib/stock.js";
+import { round2, shownIn } from "../lib/stock.js";
 import { bid } from "../middleware/building.js";
 
 export const dashboardRouter = Router();
 
 dashboardRouter.get("/", async (req, res) => {
   const buildingId = bid(req);
+  const shown = shownIn(buildingId);
   const lowWhere = {
-    buildingId,
-    item: { active: true },
+    ...shown,
+    AND: [{ item: { active: true } }],
     reorderLevel: { gt: 0 },
     quantity: { lte: prisma.itemStock.fields.reorderLevel },
   };
@@ -19,7 +20,7 @@ dashboardRouter.get("/", async (req, res) => {
 
   const [itemCount, valueRow, lowStock, outOfStock, movementsToday, recent, draftEntries, openTakes, usage] =
     await Promise.all([
-      prisma.item.count({ where: { active: true } }),
+      prisma.itemStock.count({ where: { ...shown, AND: [{ item: { active: true } }] } }),
       prisma.$queryRaw<{ value: string | null }[]>`
         SELECT SUM(s."quantity" * i."costPrice")::text AS value
         FROM "ItemStock" s JOIN "Item" i ON i."id" = s."itemId"
@@ -30,7 +31,7 @@ dashboardRouter.get("/", async (req, res) => {
         orderBy: { quantity: "asc" },
         take: 8,
       }),
-      prisma.itemStock.count({ where: { buildingId, item: { active: true }, quantity: { lte: 0 } } }),
+      prisma.itemStock.count({ where: { ...shown, AND: [{ item: { active: true } }, { quantity: { lte: 0 } }] } }),
       prisma.stockMovement.count({ where: { buildingId, createdAt: { gte: startOfDay } } }),
       prisma.stockMovement.findMany({
         where: { buildingId },

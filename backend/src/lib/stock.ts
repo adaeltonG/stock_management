@@ -89,3 +89,17 @@ export async function stockOf(tx: Tx | typeof prisma, itemId: string, buildingId
   });
   return { quantity: Number(s?.quantity ?? 0), reorderLevel: Number(s?.reorderLevel ?? 0) };
 }
+
+/** Items offered in a building: those for every building, plus those picked for this one. */
+export const availableIn = (buildingId: string): Prisma.ItemWhereInput => ({
+  OR: [{ allBuildings: true }, { buildings: { some: { id: buildingId } } }],
+});
+
+/**
+ * Stock rows to list in a building: items offered there, plus any taken off it that still
+ * have stock there, so nothing on the shelves ever drops out of sight.
+ */
+export const shownIn = (buildingId: string): Prisma.ItemStockWhereInput => ({
+  buildingId,
+  OR: [{ item: availableIn(buildingId) }, { quantity: { not: 0 } }],
+});

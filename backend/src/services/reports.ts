@@ -1,6 +1,6 @@
 import { prisma, Prisma } from "../db.js";
 import { badRequest, notFound } from "../lib/http.js";
-import { round2, round3 } from "../lib/stock.js";
+import { round2, round3, shownIn } from "../lib/stock.js";
 
 export type ColumnFormat = "text" | "number" | "money" | "date" | "datetime";
 
@@ -86,7 +86,7 @@ export const REPORTS: ReportDefinition[] = [
     params: ["category", "supplier"],
     async build(p) {
       const stocks = await prisma.itemStock.findMany({
-        where: { buildingId: p.building.id, item: { active: true, ...itemFilter(p) } },
+        where: { ...shownIn(p.building.id), AND: [{ item: { active: true, ...itemFilter(p) } }] },
         include: { item: { include: { category: true, supplier: true } } },
         orderBy: [{ item: { category: { name: "asc" } } }, { item: { name: "asc" } }],
       });
@@ -133,10 +133,10 @@ export const REPORTS: ReportDefinition[] = [
     async build(p) {
       const stocks = await prisma.itemStock.findMany({
         where: {
-          buildingId: p.building.id,
+          ...shownIn(p.building.id),
+          AND: [{ item: { active: true, ...itemFilter(p) } }],
           reorderLevel: { gt: 0 },
           quantity: { lte: prisma.itemStock.fields.reorderLevel },
-          item: { active: true, ...itemFilter(p) },
         },
         include: { item: { include: { supplier: true, category: true } } },
         orderBy: [{ item: { supplier: { name: "asc" } } }, { item: { name: "asc" } }],

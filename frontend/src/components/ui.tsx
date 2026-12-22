@@ -57,6 +57,18 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return <input {...props} className={clsx(fieldBase, width(className), "h-11 short:h-9", className)} />;
 }
 
+/** Number box for an amount in pounds, with a £ in front. */
+export function MoneyInput({ className, wrapperClassName, ...props }: InputHTMLAttributes<HTMLInputElement> & { wrapperClassName?: string }) {
+  return (
+    <div className={clsx("relative", wrapperClassName)}>
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden>
+        £
+      </span>
+      <Input type="number" inputMode="decimal" step="0.01" min="0" {...props} className={clsx("pl-7", className)} />
+    </div>
+  );
+}
+
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select {...props} className={clsx(fieldBase, width(className), "h-11 short:h-9 pr-8", className)}>
@@ -166,17 +178,17 @@ export function Modal({
         onMouseDown={(e) => e.stopPropagation()}
         className={clsx(
           "flex max-h-[92vh] w-full flex-col rounded-t-xl bg-white shadow-2xl ring-1 ring-black/5 sm:rounded-xl",
-          wide ? "sm:max-w-3xl" : "sm:max-w-lg",
+          wide ? "sm:max-w-3xl lg:max-w-4xl" : "sm:max-w-lg",
         )}
       >
-        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 short:py-2.5">
           <h2 className="text-[17px] font-semibold tracking-tight">{title}</h2>
           <button onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-gray-500 hover:bg-gray-100">
             <X className="size-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3">{footer}</div>}
+        <div className="overflow-y-auto px-5 py-4 short:py-3">{children}</div>
+        {footer && <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3 short:py-2.5">{footer}</div>}
       </div>
     </div>
   );

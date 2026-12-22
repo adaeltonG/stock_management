@@ -54,6 +54,8 @@ model Building {
   stockEntries StockEntry[]
   stockTakes   StockTake[]
   users        User[]
+  // Items offered only in some buildings, this one among them.
+  onlyItems    Item[]   @relation("ItemAvailability")
 }
 
 model User {
@@ -112,6 +114,9 @@ model Item {
   active       Boolean   @default(true)
   // Photo shown in the employee app (file name in UPLOAD_DIR/items)
   imagePath    String?
+  // Offered in every building, including ones added later; otherwise only in `buildings`.
+  allBuildings Boolean    @default(true)
+  buildings    Building[] @relation("ItemAvailability")
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 

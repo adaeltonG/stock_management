@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma, Prisma } from "../db.js";
 import { badRequest, notFound, param } from "../lib/http.js";
-import { applyMovement, round3, stockOf } from "../lib/stock.js";
+import { applyMovement, round3, shownIn, stockOf } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
 import { assertBuildingAccess, bid } from "../middleware/building.js";
 
@@ -38,7 +38,7 @@ stockTakesRouter.post("/", requireRole("MANAGER"), async (req, res) => {
   const body = createSchema.parse(req.body);
   // Snapshot of what the system thinks is on the shelves in this building.
   const stocks = await prisma.itemStock.findMany({
-    where: { buildingId: bid(req), item: { active: true, ...(body.categoryId ? { categoryId: body.categoryId } : {}) } },
+    where: { ...shownIn(bid(req)), AND: [{ item: { active: true, ...(body.categoryId ? { categoryId: body.categoryId } : {}) } }] },
     select: { itemId: true, quantity: true },
   });
   const items = stocks.map((s) => ({ id: s.itemId, quantity: s.quantity }));

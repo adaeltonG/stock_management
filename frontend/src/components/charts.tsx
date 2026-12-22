@@ -128,6 +128,7 @@ export function ColumnChart({
   height = 240,
   faded = [],
   label,
+  axisPrefix = "",
 }: {
   categories: string[];
   tooltipTitles?: string[];
@@ -138,6 +139,8 @@ export function ColumnChart({
   /** Category indexes drawn lighter (e.g. the month still in progress). */
   faded?: number[];
   label: string;
+  /** Put before the axis numbers, e.g. "£". */
+  axisPrefix?: string;
 }) {
   const [ref, W] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -160,6 +163,7 @@ export function ColumnChart({
           <g key={t}>
             <line x1={pad.left} x2={W - pad.right} y1={y(t)} y2={y(t)} stroke={t === 0 ? AXIS : GRID} strokeWidth={1} />
             <text x={pad.left - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill={INK_2} style={{ fontVariantNumeric: "tabular-nums" }}>
+              {axisPrefix}
               {compact(t)}
             </text>
           </g>
@@ -194,6 +198,7 @@ export function ColumnChart({
               {reference.label}
             </text>
             <text x={W - pad.right + 6} y={y(reference.value) + 12} fontSize={11} fontWeight={600} fill={INK}>
+              {axisPrefix}
               {compact(reference.value)}
             </text>
           </g>

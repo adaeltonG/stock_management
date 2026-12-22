@@ -57,6 +57,7 @@ export default function ItemDetailPage() {
             {item.sku}
             {item.category ? ` · ${item.category.name}` : ""}
             {item.supplier ? ` · ${item.supplier.name}` : ""}
+            {item.allBuildings === false ? ` · Only at ${(item.buildings ?? []).map((b) => b.name).join(", ")}` : ""}
           </p>
           {!item.active && <Badge color="gray">Archived</Badge>}
         </div>

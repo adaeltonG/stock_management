@@ -8,7 +8,7 @@ import clsx from "clsx";
 import { ArrowLeft, Camera, CameraOff, Check, FileText, Search } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { dateTime, num, qty } from "@/lib/format";
+import { dateTime, money, num, qty } from "@/lib/format";
 import type { StockTake, StockTakeLine } from "@/lib/types";
 import { Badge, Button, Card, Input, Loading, Modal, Select } from "@/components/ui";
 import { NumberPad } from "@/components/NumberPad";
@@ -371,7 +371,7 @@ function FinishModal({ open, onClose, lines, id, onDone }: { open: boolean; onCl
             <p className="text-xs text-gray-500">differences</p>
           </div>
           <div className="rounded-xl bg-gray-50 p-3">
-            <p className={`text-2xl font-bold ${value < 0 ? "text-red-600" : ""}`}>{value.toFixed(2)}</p>
+            <p className={`text-2xl font-bold ${value < 0 ? "text-red-600" : ""}`}>{money(value)}</p>
             <p className="text-xs text-gray-500">value change</p>
           </div>
         </div>
