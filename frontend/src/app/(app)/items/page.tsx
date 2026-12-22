@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
-import { FileSpreadsheet, Package, Plus, Printer, Search } from "lucide-react";
+import { FileSpreadsheet, Loader2, Package, Plus, Printer, Search } from "lucide-react";
 import { qs } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { money, num, qty } from "@/lib/format";
 import type { Category, Item } from "@/lib/types";
 import { Badge, Button, Card, Empty, Input, Loading, PageHeader, Pager, Select, Table, useDebounced } from "@/components/ui";
 import { ItemForm } from "@/components/ItemForm";
+import { ItemPhoto } from "@/components/ItemPhoto";
 import { useKeyboardScanner } from "@/components/scanner";
 
 export default function ItemsPage() {
@@ -22,12 +23,12 @@ export default function ItemsPage() {
   const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get("status") ?? "");
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
-  const debounced = useDebounced(search);
+  const debounced = useDebounced(search, 200);
 
   // A handheld scanner on this page jumps to the item.
   useKeyboardScanner((code) => setSearch(code));
 
-  const { data, mutate } = useSWR<{ items: Item[]; total: number; page: number; pageSize: number }>(
+  const { data, mutate, isValidating } = useSWR<{ items: Item[]; total: number; page: number; pageSize: number }>(
     `/items${qs({ q: debounced, categoryId, status, page, pageSize: 50 })}`,
     { keepPreviousData: true },
   );
@@ -63,9 +64,12 @@ export default function ItemsPage() {
         <div className="flex flex-wrap gap-3 border-b border-gray-100 p-4">
           <div className="relative min-w-60 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+            {(search !== debounced || (isValidating && Boolean(search))) && (
+              <Loader2 className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-gray-400" aria-label="Searching" />
+            )}
             <Input
               placeholder="Search name, SKU or barcode"
-              className="pl-9"
+              className="pl-9 pr-9"
               value={search}
               data-scanner="true"
               onChange={(e) => {
@@ -103,6 +107,7 @@ export default function ItemsPage() {
                 <tr>
                   <th>Item</th>
                   <th className="hidden md:table-cell">Category</th>
+                  <th className="hidden sm:table-cell">Unit</th>
                   <th className="text-right">In stock</th>
                   <th className="hidden text-right sm:table-cell">Reorder at</th>
                   <th className="hidden text-right lg:table-cell">Cost</th>
@@ -116,18 +121,29 @@ export default function ItemsPage() {
                   return (
                     <tr key={i.id} onClick={() => router.push(`/items/${i.id}`)} className="cursor-pointer hover:bg-brand-50/50">
                       <td>
-                        <div className="font-medium text-gray-900">{i.name}</div>
-                        <div className="text-xs text-gray-500">
-                          {i.sku}
-                          {i.barcode ? ` · ${i.barcode}` : ""}
+                        <div className="flex items-center gap-3">
+                          <ItemPhoto item={i} className="size-10 shrink-0 rounded-md" />
+                          <div className="min-w-0">
+                            <div className="font-medium text-gray-900">{i.name}</div>
+                            <div className="text-xs text-gray-500">
+                              {i.sku}
+                              {i.barcode ? ` · ${i.barcode}` : ""}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="hidden text-gray-600 md:table-cell">{i.category?.name ?? "—"}</td>
+                      <td className="hidden sm:table-cell">
+                        <div className="text-gray-900">{i.unit}</div>
+                        {(i.packs?.length ?? 0) > 0 && (
+                          <div className="text-xs text-gray-500">{i.packs!.map((p) => p.name).join(" · ")}</div>
+                        )}
+                      </td>
                       <td className="text-right">
                         <span className={`font-semibold tabular-nums ${q <= 0 ? "text-red-600" : low ? "text-amber-600" : "text-gray-900"}`}>
                           {qty(q)}
-                        </span>{" "}
-                        <span className="text-xs text-gray-500">{i.unit}</span>
+                        </span>
+                        <span className="text-xs text-gray-500 sm:hidden"> {i.unit}</span>
                         {q <= 0 ? (
                           <div><Badge color="red">Out</Badge></div>
                         ) : low ? (
@@ -135,7 +151,10 @@ export default function ItemsPage() {
                         ) : null}
                       </td>
                       <td className="hidden text-right tabular-nums text-gray-600 sm:table-cell">{num(i.reorderLevel) ? qty(i.reorderLevel) : "—"}</td>
-                      <td className="hidden text-right tabular-nums text-gray-600 lg:table-cell">{money(i.costPrice)}</td>
+                      <td className="hidden text-right tabular-nums text-gray-600 lg:table-cell">
+                        {money(i.costPrice)}
+                        <div className="text-xs text-gray-400">per {i.unit}</div>
+                      </td>
                       <td className="hidden text-right tabular-nums lg:table-cell">{money(q * num(i.costPrice))}</td>
                     </tr>
                   );

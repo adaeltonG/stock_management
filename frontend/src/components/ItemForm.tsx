@@ -12,23 +12,40 @@ import { useToast } from "./toast";
 import { useDialog } from "@/components/dialog";
 import { useBuilding } from "@/lib/building";
 
-const UNITS = ["unit", "each", "box", "case", "pack", "bottle", "can", "bag", "kg", "g", "litre", "ml", "roll", "pair", "set"];
+const UNITS = ["unit", "each", "piece", "box", "case", "pack", "bottle", "can", "pot", "bar", "bag", "kg", "g", "litre", "ml", "roll", "pair", "set"];
 
-export function ItemForm({ item, open, onClose, onSaved }: { item?: Item | null; open: boolean; onClose: () => void; onSaved: (item: Item) => void }) {
+/** Values to start a new item with, e.g. from an invoice line. */
+export type ItemPreset = Partial<{ name: string; unit: string; supplierId: string; costPrice: number; packs: { name: string; size: number }[] }>;
+
+export function ItemForm({
+  item,
+  preset,
+  open,
+  onClose,
+  onSaved,
+}: {
+  item?: Item | null;
+  preset?: ItemPreset | null;
+  open: boolean;
+  onClose: () => void;
+  onSaved: (item: Item) => void;
+}) {
   const toast = useToast();
   const dialog = useDialog();
   const { building } = useBuilding();
   const { data: cats, mutate: refreshCats } = useSWR<{ categories: Category[] }>(open ? "/categories" : null);
   const { data: sups } = useSWR<{ suppliers: Supplier[] }>(open ? "/suppliers" : null);
-  const [form, setForm] = useState(() => initial(item));
+  const [form, setForm] = useState(() => initial(item, preset));
   const [busy, setBusy] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [lastItemId, setLastItemId] = useState(item?.id);
+  const [lastPreset, setLastPreset] = useState(preset);
 
-  // Reset the form when a different item is opened.
-  if (item?.id !== lastItemId) {
+  // Reset the form when a different item (or a new preset) is opened.
+  if (item?.id !== lastItemId || preset !== lastPreset) {
     setLastItemId(item?.id);
-    setForm(initial(item));
+    setLastPreset(preset);
+    setForm(initial(item, preset));
   }
 
   const set = (k: Exclude<keyof ReturnType<typeof initial>, "packs">) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -215,7 +232,31 @@ export function ItemForm({ item, open, onClose, onSaved }: { item?: Item | null;
   );
 }
 
-function initial(item?: Item | null) {
+type FormState = {
+  name: string;
+  sku: string;
+  barcode: string;
+  description: string;
+  unit: string;
+  categoryId: string;
+  supplierId: string;
+  costPrice: string;
+  reorderLevel: string;
+  quantity: string;
+  packs: { name: string; size: string }[];
+};
+
+function initial(item?: Item | null, preset?: ItemPreset | null): FormState {
+  if (!item && preset) {
+    return {
+      ...initial(),
+      name: preset.name ?? "",
+      unit: preset.unit ?? "unit",
+      supplierId: preset.supplierId ?? "",
+      costPrice: preset.costPrice ? String(preset.costPrice) : "",
+      packs: (preset.packs ?? []).map((p) => ({ name: p.name, size: String(p.size) })),
+    };
+  }
   return {
     name: item?.name ?? "",
     sku: item?.sku ?? "",

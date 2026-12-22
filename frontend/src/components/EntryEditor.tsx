@@ -3,31 +3,72 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { CheckCircle2, FileText, Plus, Send, Sparkles, Trash2 } from "lucide-react";
+import clsx from "clsx";
+import { AlertTriangle, CheckCircle2, ChevronDown, FileText, ImageIcon, Plus, Send, Sparkles, Trash2 } from "lucide-react";
 import { api, errorMessage, notifyEntriesChanged } from "@/lib/api";
 import { withBase } from "@/lib/base";
-import { money, num } from "@/lib/format";
-import type { StockEntry, Supplier } from "@/lib/types";
+import { money, num, packName, qty, units } from "@/lib/format";
+import type { Item, ItemPack, StockEntry, Supplier } from "@/lib/types";
+import { useAuth } from "@/lib/auth";
 import { Button, Card, Field, Input, Select, Textarea } from "./ui";
 import { ItemPicker } from "./ItemPicker";
+import { ItemPhoto } from "./ItemPhoto";
+import { ItemForm, type ItemPreset } from "./ItemForm";
 import { useToast } from "./toast";
 import { useDialog } from "@/components/dialog";
 
-type Suggestion = { id: string; name: string; sku: string; score: number };
+type LineItem = { id: string; name: string; sku: string; unit?: string; image?: string | null; packs?: ItemPack[]; costPrice?: string };
+type Suggestion = LineItem & { score: number };
 type Line = {
   key: string;
   serverId?: string;
-  item: { id: string; name: string; sku: string; unit?: string } | null;
+  item: LineItem | null;
   description: string;
+  /** Packs, as on the invoice. */
   quantity: string;
+  /** Price of one pack. */
   unitCost: string;
+  /** Units in one pack (1 = singles). */
+  packSize: number;
+  flagged: boolean;
 };
 
 let keySeq = 0;
-const newLine = (): Line => ({ key: `n${keySeq++}`, item: null, description: "", quantity: "", unitCost: "" });
+const newLine = (): Line => ({ key: `n${keySeq++}`, item: null, description: "", quantity: "", unitCost: "", packSize: 1, flagged: false });
+
+/** Pack sizes a line can be counted in: singles, the item's packs, and whatever the invoice said. */
+function packOptions(l: Line) {
+  const unit = l.item?.unit ?? "unit";
+  const opts = [{ size: 1, label: `Single ${unit}` }];
+  for (const p of l.item?.packs ?? []) if (num(p.size) > 1) opts.push({ size: num(p.size), label: `${p.name} (${qty(p.size)})` });
+  if (!opts.some((o) => o.size === l.packSize)) opts.push({ size: l.packSize, label: `Pack of ${qty(l.packSize)}` });
+  return opts;
+}
+
+/** A starting point for a new item made from an invoice line. */
+function presetFrom(l: Line, supplierId: string): ItemPreset {
+  const text = l.description.replace(/^[A-Z]{1,4}\d[A-Z0-9]{2,10}\s+/, ""); // supplier stock code
+  const name = text
+    .replace(/\s*-?\s*\b\d{1,3}\s*[x×]\s*\d+(?:[.,]\d+)?\s*[a-z]{0,3}\b/i, "") // "- 12x330ml"
+    .replace(/\s*-\s*$/, "")
+    .trim();
+  const size = text.match(/\b\d{1,3}\s*[x×]\s*(\d+(?:[.,]\d+)?\s*[a-z]{0,3})\b/i)?.[1]?.replace(/\s/g, "");
+  const words = text.toLowerCase();
+  const unit =
+    ["can", "bottle", "bag", "bar", "pot", "pack", "box", "jar", "tub", "carton", "pouch"].find((u) => new RegExp(`\\b${u}s?\\b`).test(words)) ??
+    (/\d\s?ml\b/.test(words) ? "bottle" : /crisps|popcorn|chips|nuts?\b|mix\b|bites/.test(words) ? "bag" : "each");
+  const price = num(l.unitCost) / (l.packSize || 1);
+  return {
+    name: size && !name.toLowerCase().includes(size.toLowerCase()) ? `${name} ${size}` : name,
+    unit,
+    supplierId: supplierId || undefined,
+    costPrice: price ? Math.round(price * 100) / 100 : undefined,
+    packs: l.packSize > 1 ? [{ name: `Case ${l.packSize}`, size: l.packSize }] : [],
+  };
+}
 
 /**
- * Edit a delivery. `staff` mode is the employee app: no new suppliers or cost updates, and
+ * Edit a delivery. `staff` mode is the employee app: no new suppliers, items or cost updates, and
  * instead of adding to stock the delivery is sent to a manager for approval.
  */
 export function EntryEditor({
@@ -44,13 +85,16 @@ export function EntryEditor({
   const router = useRouter();
   const toast = useToast();
   const dialog = useDialog();
+  const { can } = useAuth();
   const { mutate } = useSWRConfig();
   const { data: sups, mutate: refreshSups } = useSWR<{ suppliers: Supplier[] }>("/suppliers");
   const [supplierId, setSupplierId] = useState(entry?.supplierId ?? "");
   const [invoiceNumber, setInvoiceNumber] = useState(entry?.invoiceNumber ?? "");
   const [invoiceDate, setInvoiceDate] = useState(entry?.invoiceDate?.slice(0, 10) ?? "");
   const [notes, setNotes] = useState(entry?.notes ?? "");
+  const [showNotes, setShowNotes] = useState(Boolean(entry?.notes));
   const [updateCosts, setUpdateCosts] = useState(true);
+  const [creating, setCreating] = useState<{ key: string; preset: ItemPreset } | null>(null);
   const [lines, setLines] = useState<Line[]>(() =>
     entry?.lines?.length
       ? entry.lines.map((l) => ({
@@ -60,13 +104,27 @@ export function EntryEditor({
           description: l.description ?? "",
           quantity: String(num(l.quantity)),
           unitCost: String(num(l.unitCost)),
+          packSize: num(l.packSize) || 1,
+          flagged: Boolean(l.flagged),
         }))
       : [newLine(), newLine(), newLine()],
   );
   const [busy, setBusy] = useState<"save" | "post" | "submit" | null>(null);
 
   const update = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const total = lines.reduce((s, l) => s + num(l.quantity) * num(l.unitCost), 0);
+  const pick = (l: Line, item: LineItem | null) =>
+    update(l.key, {
+      item,
+      flagged: false,
+      // Fill the price from the item's cost when the line has none.
+      unitCost: item && !num(l.unitCost) && num(item.costPrice) ? String(Math.round(num(item.costPrice) * l.packSize * 100) / 100) : l.unitCost,
+    });
+
+  const used = lines.filter((l) => l.item || l.description.trim() || num(l.quantity) > 0);
+  const total = used.reduce((s, l) => s + num(l.quantity) * num(l.unitCost), 0);
+  const needItem = used.filter((l) => !l.item).length;
+  const scanned = entry?.source === "INVOICE_SCAN";
+  const canCreateItems = !staff && can("MANAGER");
 
   async function addSupplier() {
     const name = await dialog.prompt({ title: "New supplier", placeholder: "Supplier name", confirmLabel: "Add supplier" });
@@ -82,7 +140,6 @@ export function EntryEditor({
 
   async function save(action: "save" | "post" | "submit") {
     const post = action === "post";
-    const used = lines.filter((l) => l.item || l.description.trim() || num(l.quantity) > 0);
     if (action !== "save" && used.length === 0) {
       toast("Add at least one item", "error");
       return;
@@ -99,6 +156,7 @@ export function EntryEditor({
           description: l.description || l.item?.name || null,
           quantity: num(l.quantity),
           unitCost: num(l.unitCost),
+          packSize: l.packSize || 1,
         })),
         post,
         updateCosts,
@@ -139,12 +197,22 @@ export function EntryEditor({
     }
   }
 
+  async function removeLine(l: Line) {
+    const filled = l.item || l.description.trim() || num(l.quantity) > 0;
+    if (filled && !(await dialog.confirm({ title: "Remove this line?", message: l.item?.name ?? l.description, confirmLabel: "Remove", danger: true }))) return;
+    setLines((ls) => ls.filter((x) => x.key !== l.key));
+  }
+
+  const hasPhoto = Boolean(entry?.hasImage || entry?.ocrText);
+
   return (
-    <div className="grid gap-6 xl:grid-cols-3">
-      <div className={entry?.hasImage || entry?.ocrText ? "xl:col-span-2" : "xl:col-span-3"}>
-        <Card className="mb-6 p-5">
+    <div className="grid gap-5 xl:grid-cols-3 xl:gap-6">
+      <div className={clsx("min-w-0 space-y-5", hasPhoto ? "xl:col-span-2" : "xl:col-span-3")}>
+        {entry?.hasImage && <InvoiceThumb entry={entry} />}
+
+        <Card className="p-4 sm:p-5">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Supplier" className="lg:col-span-2">
+            <Field label="Supplier" className="sm:col-span-2">
               <div className="flex gap-2">
                 <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
                   <option value="">— Choose supplier —</option>
@@ -161,7 +229,7 @@ export function EntryEditor({
                 )}
               </div>
             </Field>
-            <Field label="Invoice / delivery note #">
+            <Field label="Invoice number">
               <Input value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} />
             </Field>
             <Field label="Invoice date">
@@ -171,83 +239,66 @@ export function EntryEditor({
         </Card>
 
         <Card>
-          <div className="border-b border-gray-100 px-5 py-3">
-            <h2 className="font-semibold">Items received</h2>
-            {entry?.source === "INVOICE_SCAN" && (
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-gray-100 px-4 py-3 sm:px-5">
+            <div>
+              <h2 className="font-semibold">Items received</h2>
+              {scanned && <p className="text-sm text-gray-500">Read from the invoice photo. Check each line against the paper.</p>}
+            </div>
+            {used.length > 0 && (
               <p className="text-sm text-gray-500">
-                Read from the invoice photo. Check each line, and choose the matching stock item where it&apos;s missing.
+                {used.length} line{used.length === 1 ? "" : "s"}
+                {needItem > 0 && <span className="font-medium text-amber-800"> · {needItem} need{needItem === 1 ? "s" : ""} an item</span>}
               </p>
             )}
           </div>
-          <div className="divide-y divide-gray-100">
-            {lines.map((l) => {
-              const sug = l.serverId && !l.item ? suggestions[l.serverId] : undefined;
-              return (
-                <div key={l.key} className={`grid gap-3 p-4 md:grid-cols-12 ${!l.item && (l.description || num(l.quantity)) ? "bg-amber-50/60" : ""}`}>
-                  <div className="md:col-span-6">
-                    <ItemPicker value={l.item} onChange={(item) => update(l.key, { item, unitCost: item && !num(l.unitCost) ? String(num(item.costPrice)) : l.unitCost })} />
-                    {l.description && (!l.item || l.description !== l.item.name) && (
-                      <p className="mt-1 text-xs text-gray-500">
-                        On invoice: <span className="font-medium text-gray-700">{l.description}</span>
-                      </p>
-                    )}
-                    {sug && sug.length > 0 && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <Sparkles className="size-3.5 text-brand-600" />
-                        {sug.map((s) => (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={() => update(l.key, { item: s })}
-                            className="rounded-full border border-brand-200 bg-white px-2.5 py-1 text-xs font-medium text-brand-800 hover:bg-brand-50"
-                          >
-                            {s.name}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-3 gap-3 md:col-span-6 md:grid-cols-12">
-                    <label className="md:col-span-3">
-                      <span className="mb-1 block text-xs font-medium text-gray-500 md:hidden">Qty</span>
-                      <Input type="number" inputMode="decimal" step="any" min="0" placeholder="Qty" value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} />
-                    </label>
-                    <label className="md:col-span-4">
-                      <span className="mb-1 block text-xs font-medium text-gray-500 md:hidden">Unit cost</span>
-                      <Input type="number" inputMode="decimal" step="0.01" min="0" placeholder="Unit cost" value={l.unitCost} onChange={(e) => update(l.key, { unitCost: e.target.value })} />
-                    </label>
-                    <div className="flex items-center justify-end gap-2 md:col-span-5">
-                      <span className="text-sm font-semibold tabular-nums">{money(num(l.quantity) * num(l.unitCost))}</span>
-                      <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="p-2 text-gray-400 hover:text-red-600" aria-label="Remove line">
-                        <Trash2 className="size-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="flex items-center justify-between border-t border-gray-100 px-5 py-3">
+
+          <ul className="divide-y divide-gray-100">
+            {lines.map((l) => (
+              <LineRow
+                key={l.key}
+                line={l}
+                suggestions={l.serverId && !l.item ? suggestions[l.serverId] : undefined}
+                onChange={(patch) => update(l.key, patch)}
+                onPick={(item) => pick(l, item)}
+                onRemove={() => removeLine(l)}
+                onCreate={canCreateItems && !l.item && l.description ? () => setCreating({ key: l.key, preset: presetFrom(l, supplierId) }) : undefined}
+              />
+            ))}
+          </ul>
+
+          <div className="border-t border-gray-100 px-4 py-3 sm:px-5">
             <Button variant="ghost" onClick={() => setLines((ls) => [...ls, newLine()])}>
               <Plus className="size-4" /> Add line
             </Button>
-            <p className="text-lg font-bold tabular-nums">Total {money(total)}</p>
           </div>
+          <TotalCheck total={total} entry={entry} />
         </Card>
 
-        <Card className="mt-6 p-5">
-          <Field label="Notes">
-            <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </Field>
+        <Card className="p-4 sm:p-5">
+          {showNotes ? (
+            <Field label="Notes">
+              <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={staff ? "Anything your manager should know, e.g. a missing or damaged item" : undefined} />
+            </Field>
+          ) : (
+            <button type="button" onClick={() => setShowNotes(true)} className="text-sm font-medium text-brand-700">
+              + Add a note
+            </button>
+          )}
           {!staff && (
-            <label className="mt-4 flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-5 accent-brand-700" checked={updateCosts} onChange={(e) => setUpdateCosts(e.target.checked)} />
+            <label className="mt-4 flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-brand-700" checked={updateCosts} onChange={(e) => setUpdateCosts(e.target.checked)} />
               Update each item&apos;s cost price to the price on this delivery
             </label>
           )}
-          <div className="mt-5 flex flex-wrap justify-end gap-2">
+          {needItem > 0 && !staff && (
+            <p className="mt-4 flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              Choose a stock item for every line before adding to stock{canCreateItems ? ", or use “New item” to add it to your catalogue" : ""}.
+            </p>
+          )}
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
             {entry && (
-              <Button variant="ghost" className="mr-auto text-red-600" onClick={discard}>
+              <Button variant="ghost" className="text-red-600 sm:mr-auto" onClick={discard}>
                 Delete draft
               </Button>
             )}
@@ -267,15 +318,199 @@ export function EntryEditor({
         </Card>
       </div>
 
-      {entry && (entry.hasImage || entry.ocrText) && <InvoicePanel entry={entry} />}
+      {entry && hasPhoto && (
+        <div className="hidden xl:block">
+          <InvoicePanel entry={entry} />
+        </div>
+      )}
+
+      {canCreateItems && (
+        <ItemForm
+          open={creating !== null}
+          preset={creating?.preset}
+          onClose={() => setCreating(null)}
+          onSaved={(item: Item) => {
+            const target = lines.find((x) => x.key === creating?.key);
+            if (target) pick(target, item);
+            setCreating(null);
+            toast(`${item.name} added to your items`);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function LineRow({
+  line: l,
+  suggestions,
+  onChange,
+  onPick,
+  onRemove,
+  onCreate,
+}: {
+  line: Line;
+  suggestions?: Suggestion[];
+  onChange: (patch: Partial<Line>) => void;
+  onPick: (item: LineItem | null) => void;
+  onRemove: () => void;
+  onCreate?: () => void;
+}) {
+  const unit = l.item?.unit ?? "unit";
+  const inPacks = l.packSize > 1;
+  const lineTotal = num(l.quantity) * num(l.unitCost);
+  const filled = l.description || num(l.quantity) > 0;
+  const needsItem = !l.item && filled;
+
+  return (
+    <li className={clsx("px-4 py-4 sm:px-5", needsItem && "bg-amber-50/50")}>
+      <div className="flex gap-3">
+        {l.item ? (
+          <ItemPhoto item={l.item} className="size-12 shrink-0 rounded-md sm:size-14" />
+        ) : (
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-md border border-dashed border-amber-300 bg-white text-amber-500 sm:size-14">
+            <ImageIcon className="size-5" />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <ItemPicker value={l.item} onChange={onPick} placeholder={filled ? "Which stock item is this?" : "Search item name, SKU or barcode…"} />
+          {l.description && (!l.item || l.description !== l.item.name) && (
+            <p className="mt-1.5 text-xs leading-snug text-gray-500">
+              <span className="text-gray-400">On invoice:</span> <span className="text-gray-700">{l.description}</span>
+            </p>
+          )}
+          {(suggestions?.length || onCreate) && !l.item ? (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {suggestions?.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => onPick(s)}
+                  className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-white px-2.5 py-1 text-xs font-medium text-brand-800 hover:bg-brand-50"
+                >
+                  <Sparkles className="size-3 text-brand-600" /> {s.name}
+                </button>
+              ))}
+              {onCreate && (
+                <button
+                  type="button"
+                  onClick={onCreate}
+                  className="inline-flex items-center gap-1 rounded-full border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-gray-400"
+                >
+                  <Plus className="size-3" /> New item
+                </button>
+              )}
+            </div>
+          ) : null}
+        </div>
+        <button type="button" onClick={onRemove} className="-mr-2 -mt-1 self-start p-2 text-gray-400 hover:text-red-600" aria-label="Remove line">
+          <Trash2 className="size-4" />
+        </button>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,7rem)_minmax(0,12rem)_minmax(0,8rem)_1fr] sm:items-end sm:pl-17">
+        <label>
+          <span className="mb-1 block text-xs font-medium text-gray-500">Quantity</span>
+          <Input type="number" inputMode="decimal" step="any" min="0" value={l.quantity} onChange={(e) => onChange({ quantity: e.target.value })} />
+        </label>
+        <label>
+          <span className="mb-1 block text-xs font-medium text-gray-500">Comes as</span>
+          <div className="relative">
+            <Select value={String(l.packSize)} onChange={(e) => onChange({ packSize: Number(e.target.value) || 1 })} className="appearance-none pr-8">
+              {packOptions(l).map((o) => (
+                <option key={o.size} value={o.size}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+          </div>
+        </label>
+        <label>
+          <span className="mb-1 block text-xs font-medium text-gray-500">Price {inPacks ? `per ${packName(l.packSize, l.item?.packs).toLowerCase()}` : "each"}</span>
+          <Input type="number" inputMode="decimal" step="0.01" min="0" placeholder="0.00" value={l.unitCost} onChange={(e) => onChange({ unitCost: e.target.value })} />
+        </label>
+        <div className="flex flex-col items-end justify-end text-right">
+          <span className="text-xs text-gray-500">Line total</span>
+          <span className="flex h-11 items-center font-semibold tabular-nums">{money(lineTotal)}</span>
+        </div>
+      </div>
+
+      {(inPacks && num(l.quantity) > 0) || l.flagged ? (
+        <div className="mt-2 space-y-1 text-xs sm:pl-17">
+          {inPacks && num(l.quantity) > 0 && (
+            <p className="text-gray-600">
+              Adds <span className="font-semibold text-gray-900">{units(num(l.quantity) * l.packSize, unit)}</span> to stock
+            </p>
+          )}
+          {l.flagged && (
+            <p className="flex items-center gap-1 font-medium text-amber-800">
+              <AlertTriangle className="size-3.5" /> Couldn&apos;t double-check this line. Compare it with the invoice.
+            </p>
+          )}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** The lines' total, checked against the totals printed on a scanned invoice. */
+function TotalCheck({ total, entry }: { total: number; entry?: StockEntry }) {
+  const net = entry?.invoiceNet != null ? num(entry.invoiceNet) : null;
+  const gross = entry?.invoiceTotal != null ? num(entry.invoiceTotal) : null;
+  const vat = entry?.invoiceVat != null ? num(entry.invoiceVat) : null;
+  // Delivery prices are before VAT, so compare with the net total when the invoice shows one.
+  const target = net ?? (gross !== null && vat !== null ? gross - vat : null);
+  const diff = target !== null ? Math.round((total - target) * 100) / 100 : null;
+  return (
+    <div className="space-y-2 border-t border-gray-100 bg-gray-50/60 px-4 py-3 sm:px-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-sm font-medium text-gray-600">Total</span>
+        <span className="text-lg font-bold tabular-nums">{money(total)}</span>
+      </div>
+      {target !== null && diff !== null ? (
+        diff === 0 ? (
+          <p className="flex items-start gap-1.5 text-sm text-brand-800">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+            <span>
+              Matches the invoice ({money(target)} before VAT{gross !== null ? `, ${money(gross)} with VAT` : ""}).
+            </span>
+          </p>
+        ) : (
+          <p className="flex items-start gap-1.5 text-sm text-amber-900">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <span>
+              The invoice says {money(target)} before VAT. These lines come to {money(Math.abs(diff))} {diff > 0 ? "more" : "less"}, so a line may be
+              missing or misread.
+            </span>
+          </p>
+        )
+      ) : gross !== null ? (
+        <p className="text-sm text-gray-500">Invoice total with VAT: {money(gross)}. Prices here are before VAT.</p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Small screens: the invoice photo at the top, to check the lines against. */
+function InvoiceThumb({ entry }: { entry: StockEntry }) {
+  const src = withBase(`/api/stock-entries/${entry.id}/image`);
+  return (
+    <a href={src} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-2 pr-4 active:bg-gray-50 xl:hidden">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className="size-14 rounded object-cover object-top" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">Invoice photo</span>
+        <span className="block text-xs text-gray-500">Tap to open it full size and compare</span>
+      </span>
+    </a>
   );
 }
 
 export function InvoicePanel({ entry }: { entry: StockEntry }) {
   const [showText, setShowText] = useState(false);
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 xl:sticky xl:top-6">
       {entry.hasImage && (
         <Card className="overflow-hidden">
           <a href={withBase(`/api/stock-entries/${entry.id}/image`)} target="_blank" rel="noreferrer">

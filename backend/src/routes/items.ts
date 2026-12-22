@@ -45,14 +45,25 @@ function itemWhere(params: {
 }): Prisma.ItemWhereInput {
   const where: Prisma.ItemWhereInput = {};
   if (params.active !== "all") where.active = params.active !== "false";
-  if (params.search) {
-    const s = params.search.trim();
-    where.OR = [
-      { name: { contains: s, mode: "insensitive" } },
-      { sku: { contains: s, mode: "insensitive" } },
-      { barcode: { contains: s, mode: "insensitive" } },
-      { description: { contains: s, mode: "insensitive" } },
-    ];
+  if (params.search?.trim()) {
+    // Every word must match somewhere (name, SKU, barcode, description, category or supplier), in
+    // any order and as part of a word: "cola zero", "zero can" and "coc 330" all find
+    // "Coca-Cola Zero 330ml can"; "dairy yeo" finds Yeo Valley in Dairy.
+    const words = params.search
+      .toLowerCase()
+      .split(/[\s\-_/,.]+/)
+      .filter(Boolean)
+      .slice(0, 6);
+    where.AND = words.map((w) => ({
+      OR: [
+        { name: { contains: w, mode: "insensitive" as const } },
+        { sku: { contains: w, mode: "insensitive" as const } },
+        { barcode: { contains: w, mode: "insensitive" as const } },
+        { description: { contains: w, mode: "insensitive" as const } },
+        { category: { name: { contains: w, mode: "insensitive" as const } } },
+        { supplier: { name: { contains: w, mode: "insensitive" as const } } },
+      ],
+    }));
   }
   if (params.categoryId === "none") where.categoryId = null;
   else if (params.categoryId) where.categoryId = params.categoryId;

@@ -1,11 +1,15 @@
+"use client";
+
+import { useState } from "react";
 import clsx from "clsx";
 import { withBase } from "@/lib/base";
 
 type PhotoItem = { id: string; name: string; image?: string | null };
 
-/** An item's photo, or its initials on a plain tile when it has none. */
+/** An item's photo, or its initials on a plain tile when it has none (or it fails to load). */
 export function ItemPhoto({ item, className }: { item: PhotoItem; className?: string }) {
-  if (item.image) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (item.image && failed !== item.image) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
@@ -13,6 +17,7 @@ export function ItemPhoto({ item, className }: { item: PhotoItem; className?: st
         alt=""
         loading="lazy"
         decoding="async"
+        onError={() => setFailed(item.image ?? null)}
         className={clsx("bg-gray-100 object-cover", className)}
       />
     );

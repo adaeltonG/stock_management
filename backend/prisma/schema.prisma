@@ -191,6 +191,10 @@ model StockEntry {
   status        StockEntryStatus @default(DRAFT)
   imagePath     String?
   ocrText       String?
+  /** Totals printed on the scanned invoice, to check the lines against. */
+  invoiceNet    Decimal?         @db.Decimal(12, 2)
+  invoiceVat    Decimal?         @db.Decimal(12, 2)
+  invoiceTotal  Decimal?         @db.Decimal(12, 2)
   notes         String?
   total         Decimal          @default(0) @db.Decimal(12, 2)
   createdById   String?
@@ -214,8 +218,14 @@ model StockEntryLine {
   itemId       String?
   item         Item?      @relation(fields: [itemId], references: [id], onDelete: SetNull)
   description  String?
+  /** Packs as written on the invoice (e.g. 60 cases); stock goes up by quantity x packSize. */
   quantity     Decimal    @db.Decimal(12, 3)
+  /** Price of one pack, as on the invoice. */
   unitCost     Decimal    @default(0) @db.Decimal(12, 2)
+  /** Units in one pack: 1 for singles, 12 for a case of 12. */
+  packSize     Decimal    @default(1) @db.Decimal(12, 3)
+  /** Read from a photo without being able to cross-check it: worth a look. Cleared on save. */
+  flagged      Boolean    @default(false)
 }
 
 model StockTake {

@@ -10,8 +10,8 @@ import { imageUpload as upload } from "../lib/upload.js";
 import { applyMovement, round2 } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
 import { assertBuildingAccess, bid } from "../middleware/building.js";
-import { recognizeText } from "../services/ocr.js";
-import { AUTO_MATCH_THRESHOLD, parseInvoiceText, rankMatches } from "../services/invoiceParser.js";
+import { cropToText, recognizeText } from "../services/ocr.js";
+import { AUTO_MATCH_THRESHOLD, bestReading, linesCheck, parseInvoiceText, rankMatches } from "../services/invoiceParser.js";
 
 /*
  * Deliveries. Managers do everything. Staff (the employee app) can scan invoices, edit their own
@@ -43,9 +43,34 @@ const detailInclude = {
   createdBy: { select: { id: true, name: true } },
   lines: {
     orderBy: { id: "asc" },
-    include: { item: { select: { id: true, name: true, sku: true, unit: true, costPrice: true } } },
+    include: {
+      item: {
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          unit: true,
+          costPrice: true,
+          imagePath: true,
+          packs: { orderBy: [{ sortOrder: "asc" }, { size: "asc" }], select: { id: true, name: true, size: true } },
+        },
+      },
+    },
   },
 } satisfies Prisma.StockEntryInclude;
+
+type WithLines = { lines: { item: { imagePath: string | null } | null }[] };
+/** Swap each line item's stored photo file name for the short token the frontend uses in the photo URL. */
+function shapeEntry<T extends WithLines>(entry: T) {
+  return {
+    ...entry,
+    lines: entry.lines.map((l) => {
+      if (!l.item) return l;
+      const { imagePath, ...item } = l.item;
+      return { ...l, item: { ...item, image: imagePath ? path.parse(imagePath).name.split("-").pop()! : null } };
+    }),
+  };
+}
 
 stockEntriesRouter.get("/", async (req, res) => {
   const page = qInt(req, "page", 1);
@@ -88,49 +113,68 @@ stockEntriesRouter.get("/", async (req, res) => {
 async function matchableItems() {
   return prisma.item.findMany({
     where: { active: true },
-    select: { id: true, name: true, sku: true, barcode: true },
+    select: {
+      id: true,
+      name: true,
+      sku: true,
+      barcode: true,
+      unit: true,
+      costPrice: true,
+      imagePath: true,
+      packs: { orderBy: [{ sortOrder: "asc" }, { size: "asc" }], select: { name: true, size: true } },
+    },
   });
 }
 
-/** Previously confirmed description -> item mappings, so repeat invoices match automatically. */
+/**
+ * Previously confirmed description -> item mappings, so repeat invoices match automatically.
+ * Scanned lines start with the supplier's stock code ("DJ9601 Activit ..."), so the code alone
+ * finds the item next time even when the description reads slightly differently.
+ */
 async function learnedMatches(descriptions: string[]) {
-  if (descriptions.length === 0) return new Map<string, string>();
+  const map = new Map<string, string>();
+  if (descriptions.length === 0) return map;
+  const codes = [...new Set(descriptions.map(codeOf).filter((c): c is string => c !== null))];
   const rows = await prisma.stockEntryLine.findMany({
     where: {
       itemId: { not: null },
       stockEntry: { status: "POSTED" },
-      OR: descriptions.map((d) => ({ description: { equals: d, mode: "insensitive" as const } })),
+      OR: [
+        ...descriptions.map((d) => ({ description: { equals: d, mode: "insensitive" as const } })),
+        ...codes.map((c) => ({ description: { startsWith: `${c} `, mode: "insensitive" as const } })),
+      ],
     },
     orderBy: { stockEntry: { postedAt: "desc" } },
     select: { description: true, itemId: true },
   });
-  const map = new Map<string, string>();
   for (const r of rows) {
-    const key = r.description!.toLowerCase();
-    if (!map.has(key)) map.set(key, r.itemId!);
+    for (const key of [r.description!.toLowerCase(), `code:${codeOf(r.description!)}`]) if (!map.has(key)) map.set(key, r.itemId!);
   }
   return map;
 }
+const codeOf = (description: string) => description.match(/^([A-Z]{1,4}\d[A-Z0-9]{2,10}) /)?.[1] ?? null;
+const learnedFor = (map: Map<string, string>, description: string) =>
+  map.get(description.toLowerCase()) ?? (codeOf(description) ? map.get(`code:${codeOf(description)}`) : undefined);
 
 stockEntriesRouter.get("/:id", async (req, res) => {
   const entry = await prisma.stockEntry.findUnique({ where: { id: param(req, "id") }, include: detailInclude });
   if (!entry) throw notFound("Stock entry");
   assertCanSee(req, entry);
   // Suggest items for unmatched draft lines.
-  const suggestions: Record<string, { id: string; name: string; sku: string; score: number }[]> = {};
+  const suggestions: Record<string, unknown[]> = {};
   const unmatched = entry.status === "DRAFT" ? entry.lines.filter((l) => !l.itemId && l.description) : [];
   if (unmatched.length) {
     const items = await matchableItems();
     for (const l of unmatched) {
-      suggestions[l.id] = rankMatches(l.description!, items).map((m) => ({
-        id: m.item.id,
-        name: m.item.name,
-        sku: m.item.sku,
-        score: m.score,
+      // Match on the description without the supplier's stock code in front.
+      suggestions[l.id] = rankMatches(l.description!.replace(/^[A-Z]{1,4}\d[A-Z0-9]{2,10} /, ""), items).map(({ item: { imagePath, barcode: _b, ...item }, score }) => ({
+        ...item,
+        image: imagePath ? path.parse(imagePath).name.split("-").pop()! : null,
+        score,
       }));
     }
   }
-  res.json({ entry: { ...entry, imagePath: undefined, hasImage: Boolean(entry.imagePath) }, suggestions });
+  res.json({ entry: { ...shapeEntry(entry), imagePath: undefined, hasImage: Boolean(entry.imagePath) }, suggestions });
 });
 
 stockEntriesRouter.get("/:id/image", async (req, res) => {
@@ -153,6 +197,8 @@ const lineSchema = z.object({
   description: optStr,
   quantity: z.coerce.number().min(0),
   unitCost: z.coerce.number().min(0).default(0),
+  /** Units in one pack (1 = singles). */
+  packSize: z.coerce.number().positive().max(100000).default(1),
 });
 
 const entrySchema = z.object({
@@ -184,12 +230,14 @@ async function postEntry(tx: Prisma.TransactionClient, id: string, userId: strin
     );
   }
   for (const l of lines) {
-    const unitCost = Number(l.unitCost);
+    // Lines are in packs as on the invoice; stock and the item's cost are per single unit.
+    const packSize = Number(l.packSize) || 1;
+    const unitCost = round2(Number(l.unitCost) / packSize);
     await applyMovement(tx, {
       itemId: l.itemId!,
       buildingId: entry.buildingId,
       type: "IN",
-      delta: Number(l.quantity),
+      delta: Number(l.quantity) * packSize,
       unitCost,
       userId,
       reason: "Stock received",
@@ -229,7 +277,7 @@ stockEntriesRouter.post("/", requireRole("MANAGER"), async (req, res) => {
     if (body.post) await postEntry(tx, created.id, req.user!.id, body.updateCosts ?? true);
     return tx.stockEntry.findUniqueOrThrow({ where: { id: created.id }, include: detailInclude });
   });
-  res.status(201).json({ entry });
+  res.status(201).json({ entry: shapeEntry(entry) });
 });
 
 stockEntriesRouter.patch("/:id", async (req, res) => {
@@ -259,7 +307,7 @@ stockEntriesRouter.patch("/:id", async (req, res) => {
     if (body.post) await postEntry(tx, id, req.user!.id, body.updateCosts ?? true);
     return tx.stockEntry.findUniqueOrThrow({ where: { id }, include: detailInclude });
   });
-  res.json({ entry });
+  res.json({ entry: shapeEntry(entry) });
 });
 
 stockEntriesRouter.post("/:id/post", requireRole("MANAGER"), async (req, res) => {
@@ -270,7 +318,7 @@ stockEntriesRouter.post("/:id/post", requireRole("MANAGER"), async (req, res) =>
   assertBuildingAccess(req, existing.buildingId);
   await prisma.$transaction((tx) => postEntry(tx, id, req.user!.id, updateCosts));
   const entry = await prisma.stockEntry.findUniqueOrThrow({ where: { id }, include: detailInclude });
-  res.json({ entry });
+  res.json({ entry: shapeEntry(entry) });
 });
 
 stockEntriesRouter.delete("/:id", async (req, res) => {
@@ -295,25 +343,40 @@ stockEntriesRouter.post("/scan", upload.single("image"), async (req, res) => {
     throw badRequest("That image could not be read. Please upload a JPG or PNG photo.");
   }
 
-  const { text, confidence } = await recognizeText(stored);
+  // Read the photo. If the invoice only fills part of it, zoom in on the text and read again; if
+  // the lines still don't add up to a printed total, read once more with shadows evened out.
+  // Keep the best reading.
   const suppliers = await prisma.supplier.findMany({ select: { id: true, name: true } });
-  const parsed = parseInvoiceText(text, suppliers);
+  const first = await recognizeText(stored, "standard");
+  let reading = { ...first, parsed: parseInvoiceText(first.text, suppliers) };
+  const good = (r: typeof reading) => Boolean(linesCheck(r.parsed).matches) && r.parsed.lines.length > 0 && r.parsed.lines.every((l) => l.checked);
+  const consider = async (image: Buffer, mode: "standard" | "flat") => {
+    const next = await recognizeText(image, mode);
+    const parsed = parseInvoiceText(next.text, suppliers);
+    const best = bestReading(reading.parsed, parsed);
+    const winner = best.lines === parsed.lines ? { ...next, parsed } : reading;
+    reading = { ...winner, parsed: { ...best, supplierId: reading.parsed.supplierId ?? parsed.supplierId } };
+  };
+  const zoomed = await cropToText(stored, first.textArea);
+  if (zoomed && !good(reading)) await consider(zoomed, "standard");
+  if (!good(reading)) await consider(zoomed ?? stored, "flat");
+  const { parsed, text, confidence } = reading;
 
   const items = await matchableItems();
-  const learned = await learnedMatches(parsed.lines.map((l) => l.description));
+  const learned = await learnedMatches(parsed.lines.map((l) => (l.code ? `${l.code} ${l.description}` : l.description)));
   const lines = parsed.lines.map((l) => {
-    const learnedId = learned.get(l.description.toLowerCase());
+    const description = l.code ? `${l.code} ${l.description}` : l.description;
+    const learnedId = learnedFor(learned, description);
     const best = learnedId ? null : rankMatches(l.description, items, 1)[0];
     const itemId = learnedId ?? (best && best.score >= AUTO_MATCH_THRESHOLD ? best.item.id : null);
-    return { description: l.description, quantity: l.quantity, unitCost: l.unitCost, itemId };
+    // "12x330ml" on the invoice: the quantity is in cases of 12, unless the item itself is counted in cases.
+    const item = items.find((i) => i.id === itemId);
+    const countedInPacks = item && /^(case|box|pack|tray|crate|carton|outer)s?$/i.test(item.unit);
+    const packSize = l.packSize && !countedInPacks ? l.packSize : 1;
+    return { description, quantity: l.quantity, unitCost: l.unitCost, packSize, itemId, flagged: !l.checked };
   });
 
-  const notes = [
-    !parsed.supplierId && parsed.supplierGuess ? `Supplier on invoice: ${parsed.supplierGuess}` : null,
-    parsed.total !== null ? `Invoice total read as ${parsed.total.toFixed(2)}` : null,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const notes = !parsed.supplierId && parsed.supplierGuess ? `Supplier on invoice: ${parsed.supplierGuess}` : null;
 
   const entry = await prisma.stockEntry.create({
     data: {
@@ -323,7 +386,10 @@ stockEntriesRouter.post("/scan", upload.single("image"), async (req, res) => {
       invoiceNumber: parsed.invoiceNumber,
       invoiceDate: parsed.invoiceDate,
       ocrText: text,
-      notes: notes || null,
+      invoiceNet: parsed.netTotal,
+      invoiceVat: parsed.vatTotal,
+      invoiceTotal: parsed.total,
+      notes,
       createdById: req.user!.id,
       total: totalOf(lines),
       lines: { create: lines },

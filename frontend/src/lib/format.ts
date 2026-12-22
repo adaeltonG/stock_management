@@ -42,3 +42,20 @@ export function units(n: unknown, unit: string) {
   const word = v === 1 || same ? u : /(ss|x|ch|sh)$/i.test(u) ? `${u}es` : `${u}s`;
   return `${qty(v)} ${word}`;
 }
+
+/** The name of a pack of `size` units: the item's own pack name when it has one ("Case 24"), else "pack of 12". */
+export function packName(size: unknown, packs?: { name: string; size: string }[] | null) {
+  const n = num(size);
+  return packs?.find((p) => num(p.size) === n)?.name ?? `pack of ${qty(n)}`;
+}
+
+/**
+ * A delivery line's amount: "720 bottles", or "60 × Case 12 (720 bottles)" when it came in packs.
+ * `unit` falls back to "unit" for lines not yet matched to an item.
+ */
+export function lineAmount(l: { quantity: unknown; packSize?: unknown; item?: { unit: string; packs?: { name: string; size: string }[] } | null }) {
+  const size = num(l.packSize) || 1;
+  const unit = l.item?.unit ?? "unit";
+  if (size === 1) return units(l.quantity, unit);
+  return `${qty(l.quantity)} × ${packName(size, l.item?.packs)} (${units(num(l.quantity) * size, unit)})`;
+}

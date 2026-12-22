@@ -5,8 +5,16 @@
 
 export interface ParsedLine {
   description: string;
+  /** Supplier's stock code, when the invoice has one (e.g. "DJ9601"). */
+  code: string | null;
+  /** As on the invoice: number of packs (or units, for loose items). */
   quantity: number;
+  /** As on the invoice: price of one pack. */
   unitCost: number;
+  /** Units in one pack when the description says so ("12x330ml", "x24"), else null. */
+  packSize: number | null;
+  /** True when quantity x price matched a total printed on the same line. */
+  checked: boolean;
   raw: string;
 }
 
@@ -14,16 +22,25 @@ export interface ParsedInvoice {
   invoiceNumber: string | null;
   invoiceDate: Date | null;
   supplierGuess: string | null;
+  /** Invoice total including VAT, when printed. */
   total: number | null;
+  /** Total before VAT, when printed. */
+  netTotal: number | null;
+  vatTotal: number | null;
   lines: ParsedLine[];
 }
 
+/** Lines that are never items: totals, contact details, payment details, page furniture. */
 const SKIP_LINE =
-  /\b(sub\s*-?total|total|vat|tax|gst|balance|amount\s+due|due|discount|delivery|shipping|freight|change|cash|card|paid|payment|invoice|tel|phone|fax|email|www|account|acc|bank|iban|swift|page|reg|vat\s*no)\b/i;
+  /\b(sub\s*-?total|total\w*|vat|tax|gst|balance|amount\s+due|due|discount|delivery|deliver|shipping|freight|change|cash|card|paid|payment|invoice|tel|phone|fax|email|e-mail|www|account|acc|bank|iban|swift|sort\s*code|page|reg|vat\s*no|qty|quantity|description|price|goods\s*value|carried|brought\s*forward)\b/i;
 
-const NUM_TOKEN = /^[(-]?[£$€R]?\s?\d[\d,.]*\)?[%]?$/;
+const PRICE_TOKEN = /^[(-]?[£$€]?\d[\d,.]*\)?$/;
+const PERCENT_TOKEN = /^[(-]?\d+(?:[.,]\d+)?\s*%\)?$|^%$/;
+const UNIT_WORD = /^(ea|each|x|@|kg|g|l|ml|pcs?|units?|cs|case|cases|box|pk|pack|ctn|tray|bag)$/i;
+/** A supplier stock code: letters and digits mixed, e.g. DJ9601, SC0621, CB894 (OCR may add a stray symbol). */
+const CODE_TOKEN = /^(?=[A-Z0-9%]*\d)(?=[A-Z0-9%]*[A-Z])[A-Z0-9%]{3,12}$/i;
 
-/** Parse numbers like 1,234.56 / 1.234,56 / 12,50 / R12.00 */
+/** Parse numbers like 1,234.56 / 1.234,56 / 12,50 / £12.00 */
 export function parseNumber(token: string): number | null {
   let t = token.replace(/[£$€R()\s]/g, "");
   if (t.endsWith("%")) return null;
@@ -45,7 +62,7 @@ export function parseNumber(token: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02, Math.abs(b) * 0.02);
+const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02, Math.abs(b) * 0.005);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const isWholeish = (n: number) => Math.abs(n - Math.round(n)) < 0.001;
@@ -104,16 +121,75 @@ export function findInvoiceNumber(text: string): string | null {
   return null;
 }
 
-function findTotal(lines: string[]): number | null {
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const l = lines[i];
-    if (/\btotal\b/i.test(l) && !/sub\s*-?total/i.test(l)) {
-      const nums = l.split(/\s+/).map(parseNumber).filter((n): n is number => n !== null);
-      if (nums.length) return nums[nums.length - 1];
-    }
-  }
-  return null;
+/** The last money amount on a line (amounts written with pence, e.g. 6,286.34). */
+function lastAmount(line: string): number | null {
+  const amounts = line
+    .split(/\s+/)
+    .filter((t) => /\d[.,]\d{2}\)?$/.test(t) && !t.endsWith("%"))
+    .map(parseNumber)
+    .filter((n): n is number => n !== null);
+  return amounts.length ? amounts[amounts.length - 1] : null;
 }
+
+function findTotals(lines: string[]) {
+  const find = (rx: RegExp, not?: RegExp) => {
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (rx.test(lines[i]) && !(not && not.test(lines[i]))) {
+        const n = lastAmount(lines[i]);
+        if (n !== null) return n;
+      }
+    }
+    return null;
+  };
+  const total =
+    find(/\b(invoice|grand)\s*total|total\s*(due|payable|to\s*pay|amount)|amount\s*(due|payable)|balance\s*due/i) ??
+    find(/\btotal\b/i, /\b(sub\s*-?total|net|vat|tax|items?|qty|quantity|units?|cases?)\b/i);
+  const netTotal = find(/total\s*net|net\s*total|sub\s*-?total|total\s*(excl?|before)/i);
+  const vatTotal = find(/total\s*vat|vat\s*total|total\s*tax/i, /analysis|rate/i);
+  return { total, netTotal, vatTotal };
+}
+
+/** Drop totals that can't be right for the lines read (e.g. "5,735.21" read as "35.21"). */
+function saneTotals(t: { total: number | null; netTotal: number | null; vatTotal: number | null }, items: ParsedLine[]) {
+  const sum = items.reduce((s, l) => s + l.quantity * l.unitCost, 0);
+  const ok = (n: number | null) => (n !== null && (sum === 0 || n >= sum * 0.5) ? n : null);
+  return { total: ok(t.total), netTotal: ok(t.netTotal), vatTotal: t.vatTotal };
+}
+
+/** "12x330ml" -> 12, "24 x 40g" -> 24, "330ML CAN X24" -> 24, "case of 6" -> 6, "1x3kg" -> null. */
+export function packSizeOf(text: string): number | null {
+  // Wholesaler format "outer-inner": "6-2ltr" = 6 bottles, "3-96ea" = 3 boxes of 96, "6-4x125g" = 6 x 4 pots.
+  // OCR often reads "l" as "1" and "g" as "9" here ("6-21tr", "12-1109").
+  const dash = text.match(/\b(\d{1,3})-(?:(\d{1,3})\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(ea|ltr|1tr|lt|l|ml|m1|cl|c1|g|9|kg|gr)\b/i);
+  if (dash) {
+    const outer = Number(dash[1]);
+    const inner = dash[2] ? Number(dash[2]) : dash[4].toLowerCase() === "ea" ? Number(dash[3]) : 1;
+    const n = outer * inner;
+    return n > 1 && n <= 1000 ? n : null;
+  }
+  const m =
+    text.match(/\b(\d{1,3})\s*[x×]\s*\d+(?:[.,]\d+)?\s*[a-z]{0,3}\b/i) ??
+    text.match(/\b[x×]\s?(\d{1,3})\b/i) ??
+    text.match(/\b(?:case|pack|box|tray)\s+of\s+(\d{1,3})\b/i) ??
+    text.match(/\b(\d{1,3})\s?(?:pk|pack)\b/i);
+  const n = m ? Number(m[1]) : NaN;
+  return n > 1 && n <= 500 ? n : null;
+}
+
+type Price = { value: number; text: string };
+
+/** Values a quantity token may really be: OCR often reads a hand-drawn tick in front of it as 7, 1 or 4. */
+function qtyCandidates(tok: string): number[] {
+  const digits = tok.replace(/[^\d.,]/g, "");
+  const n = parseNumber(digits);
+  if (n === null || !(n > 0)) return [];
+  const out = [n];
+  if (/^\d{2,}$/.test(digits)) for (let i = 1; i < digits.length; i++) out.push(Number(digits.slice(i)));
+  return out.filter((v) => v > 0 && v < 100000);
+}
+
+/** A price may have lost its decimal point ("£1213" for £12.13). */
+const priceReadings = (p: Price) => (/[.,]/.test(p.text) ? [p.value] : [p.value, p.value / 100]);
 
 function parseItemLine(raw: string): ParsedLine | null {
   const line = raw
@@ -122,58 +198,135 @@ function parseItemLine(raw: string): ParsedLine | null {
     .replace(/[|_]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (line.length < 4 || SKIP_LINE.test(line)) return null;
+  if (line.length < 6 || SKIP_LINE.test(line)) return null;
 
-  const tokens = line.split(" ");
-  const nums: number[] = [];
+  let tokens = line.split(" ");
+  // Drop leading marks (ticks, bullets) that OCR turned into symbols.
+  while (tokens.length && !/[A-Za-z0-9]/.test(tokens[0])) tokens.shift();
+  if (tokens.length) tokens[0] = tokens[0].replace(/^[^A-Za-z0-9]+/, "");
+  // ...or a tick read as a single letter right before the quantity ("Z 5 SC2006 ...").
+  if (tokens.length > 2 && /^([A-Za-z]|[a-z]{2})$/.test(tokens[0]) && /^\d+$/.test(tokens[1])) tokens.shift();
+
+  // Trailing run of prices, skipping percentages ("0%" promo, VAT rate) and unit words.
+  const prices: Price[] = [];
   let end = tokens.length;
-  // Collect the trailing run of numbers (ignoring unit words like "ea" between them).
-  while (end > 0 && nums.length < 4) {
+  while (end > 0 && prices.length < 6) {
     const tok = tokens[end - 1];
-    if (NUM_TOKEN.test(tok)) {
-      const n = parseNumber(tok);
-      if (n === null) break;
-      nums.unshift(n);
+    if (PERCENT_TOKEN.test(tok)) end--;
+    else if (PRICE_TOKEN.test(tok)) {
+      const value = parseNumber(tok);
+      if (value === null) break;
+      prices.unshift({ value, text: tok });
       end--;
-    } else if (/^(ea|each|x|@|kg|g|l|ml|pcs?|units?|cs|case|box|pk)$/i.test(tok) && nums.length > 0) {
-      end--;
-    } else break;
+    } else if (UNIT_WORD.test(tok) && prices.length > 0) end--;
+    else break;
   }
-  if (nums.length === 0) return null;
+  if (prices.length === 0) return null;
 
-  let descTokens = tokens.slice(0, end);
-  // Leading quantity, e.g. "2 x Coke 330ml 24.00" or "2 Coke ..."
-  let leadingQty: number | null = null;
-  if (descTokens.length > 1 && /^\d+([.,]\d+)?$/.test(descTokens[0])) {
-    const n = parseNumber(descTokens[0]);
-    if (n !== null && n > 0 && n < 10000) {
-      leadingQty = n;
-      descTokens = descTokens.slice(descTokens[1]?.toLowerCase() === "x" ? 2 : 1);
+  // Leading quantity (up to two number tokens: a tick read as "7" can come first), then an optional stock code.
+  let start = 0;
+  const leading: string[] = [];
+  while (start < end && leading.length < 2 && /^\d+(?:[.,]\d+)?$/.test(tokens[start])) leading.push(tokens[start++]);
+  if (start < end && tokens[start]?.toLowerCase() === "x" && leading.length) start++;
+  let code: string | null = null;
+  const codeTok = tokens[start]?.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9%]+$/g, "") ?? "";
+  if (start < end - 1 && CODE_TOKEN.test(codeTok) && !/^\d+[x×]\d/i.test(codeTok)) {
+    code = codeTok.replace(/%/g, "").toUpperCase();
+    start++;
+  }
+
+  // Trailing columns between the description and the prices: line number, product code, "CL C"...
+  const descTokens = tokens.slice(start, end);
+  while (descTokens.length > 1 && /^(\d{1,8}|[A-Za-z]{1,2}|[A-Za-z]{1,2}\d{3,7}|[^A-Za-z0-9&].*)$/.test(descTokens[descTokens.length - 1])) {
+    const t = descTokens.pop()!;
+    if (!code && /^\d{4,8}$/.test(t)) code = t;
+  }
+  const description = descTokens.join(" ").replace(/^[-*.#:;,\s]+|[-*.:;,\s]+$/g, "");
+  if (!/[A-Za-z]{3,}/.test(description) || (description.match(/[A-Za-z]/g) ?? []).length < 4) return null;
+  // Mostly real words, not OCR noise ("CoE EE URS BEES = amSamom ...").
+  const wordy = wordShare(description);
+
+  const leadQtys = leading.flatMap(qtyCandidates);
+  // Whole numbers among the prices can be the quantity too ("Coke 330ml 2 12.00 24.00").
+  const priceQtys = prices.map((p, i) => ({ q: p.value, i })).filter(({ q, i }) => isWholeish(q) && q > 0 && q < 10000 && !/[.,]\d{2}/.test(prices[i].text));
+
+  type Fit = { quantity: number; unitCost: number; score: number };
+  let best: Fit | null = null;
+  const consider = (f: Fit) => {
+    if (!best || f.score > best.score) best = f;
+  };
+  // quantity x price = a later amount on the line (the net or line total).
+  for (let ui = 0; ui < prices.length; ui++) {
+    for (const u of priceReadings(prices[ui])) {
+      if (!(u > 0)) continue;
+      for (let ti = ui + 1; ti < prices.length; ti++) {
+        const t = prices[ti].value;
+        leadQtys.forEach((q, k) => {
+          // Prefer the quantity as read (k small) and the first amount after the price (the net).
+          if (close(q * u, t)) consider({ quantity: q, unitCost: u, score: 100 - k * 5 - (ti - ui - 1) - (u === prices[ui].value ? 0 : 3) });
+        });
+        for (const { q, i } of priceQtys) if (i < ui && close(q * u, t)) consider({ quantity: q, unitCost: u, score: 80 - (ti - ui - 1) });
+      }
     }
   }
-  const description = descTokens.join(" ").replace(/^[-*.#:\s]+|[-*.:\s]+$/g, "");
-  if ((description.match(/[A-Za-z]/g) ?? []).length < 2) return null;
-
-  let quantity = 1;
-  let unitCost = 0;
-  if (nums.length >= 3) {
-    const [a, b, c] = nums.slice(-3);
-    if (close(a * b, c)) [quantity, unitCost] = isWholeish(a) || !isWholeish(b) ? [a, b] : [b, a];
-    else if (leadingQty !== null && close(leadingQty * b, c)) [quantity, unitCost] = [leadingQty, b];
-    else if (leadingQty !== null) [quantity, unitCost] = [leadingQty, c / leadingQty]; // last number is the line total
-    else [quantity, unitCost] = [a, b];
-  } else if (nums.length === 2) {
-    const [a, b] = nums;
-    if (leadingQty !== null && close(leadingQty * a, b)) [quantity, unitCost] = [leadingQty, a];
-    else if (close(a, b)) [quantity, unitCost] = [leadingQty ?? 1, a];
-    else if (isWholeish(a) && a > 0 && a < 10000 && b > a) [quantity, unitCost] = [a, b / a];
-    else [quantity, unitCost] = [leadingQty ?? 1, a];
-  } else {
-    if (leadingQty === null) return null; // a single number without a quantity is rarely an item line
-    [quantity, unitCost] = [leadingQty, nums[0] / leadingQty];
+  if (!best && prices.length >= 2) {
+    // The unit price may be misread ("£2589" for £23.89): take the amount after it as the net and
+    // accept a quantity that divides it into whole pence, close to what the price looks like.
+    const net = prices[1].value;
+    for (const [k, q] of leadQtys.entries()) {
+      const u = net / q;
+      const pence = Math.abs(u * 100 - Math.round(u * 100)) < 1e-6;
+      const nearPrinted = priceReadings(prices[0]).some((p) => p > 0 && u / p > 0.5 && u / p < 2);
+      if (q > 1 && pence && nearPrinted) {
+        consider({ quantity: q, unitCost: r2(u), score: 50 - k });
+        break;
+      }
+    }
   }
-  if (!(quantity > 0) || quantity > 100000) return null;
-  return { description, quantity: r3(quantity), unitCost: r2(Math.max(0, unitCost)), raw };
+  let checked = best !== null;
+  if (!checked && wordy < 0.5) return null;
+  if (!best) {
+    // No arithmetic to go on: only trust lines whose amounts look like money.
+    if (!prices.some((p) => /[.,]\d{2}\)?$/.test(p.text) || /[£$€]/.test(p.text))) return null;
+    const q = leadQtys[0];
+    if (q !== undefined && prices.length >= 2) {
+      // qty, unit price, ..., line total: the second amount is usually the net for this qty.
+      const net = prices[1].value;
+      best = { quantity: q, unitCost: close(q * prices[0].value, net) ? prices[0].value : net / q, score: 0 };
+    } else if (q !== undefined) best = { quantity: q, unitCost: prices[0].value / q, score: 0 };
+    else if (prices.length === 1 || close(prices[0].value, prices[prices.length - 1].value)) best = { quantity: 1, unitCost: prices[0].value, score: 0 };
+    else return null;
+    checked = false;
+  }
+  const fit = best as Fit;
+  if (!(fit.quantity > 0) || fit.quantity > 100000) return null;
+  return {
+    description,
+    code,
+    quantity: r3(fit.quantity),
+    unitCost: r2(Math.max(0, fit.unitCost)),
+    packSize: packSizeOf(description),
+    checked,
+    raw,
+  };
+}
+
+/** Share of tokens that look like real words (letters, a vowel, 3+ long) - low for OCR noise. */
+function wordShare(text: string): number {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length) return 0;
+  return words.filter((w) => /^[A-Za-z][A-Za-z'&.]{2,}$/.test(w.replace(/[,()]/g, "")) && /[aeiouy]/i.test(w)).length / words.length;
+}
+
+/** A wrapped second line of a description ("Raspberry - 12x330ml") rather than anything else. */
+function isContinuation(line: string): boolean {
+  const t = line.replace(/[|_]+/g, " ").replace(/\s+/g, " ").trim();
+  if (t.length < 2 || t.length > 60 || SKIP_LINE.test(t)) return false;
+  if (/\d[.,]\d{2}\b/.test(t)) return false; // has a money amount
+  const letters = (t.match(/[A-Za-z]/g) ?? []).length;
+  if (letters < 2 || (t.match(/[A-Za-z0-9]/g) ?? []).length / t.replace(/\s/g, "").length <= 0.6) return false;
+  // Pack sizes and codes ("24x40g") or mostly real words; not OCR noise.
+  return /^[\d\sx×.,a-z-]+$/i.test(t) && /\d/.test(t) ? true : wordShare(t) >= 0.5;
 }
 
 export function parseInvoiceText(text: string, knownSuppliers: { id: string; name: string }[] = []): ParsedInvoice & {
@@ -193,14 +346,62 @@ export function parseInvoiceText(text: string, knownSuppliers: { id: string; nam
     lines.slice(0, 6).find((l) => (l.match(/[A-Za-z]/g) ?? []).length >= 3 && !/invoice|date|tel|page/i.test(l)) ??
     null;
 
+  const items: ParsedLine[] = [];
+  let last: ParsedLine | null = null;
+  let wrapped = 0;
+  for (const l of lines) {
+    const item = parseItemLine(l);
+    if (item) {
+      items.push(item);
+      last = item;
+      wrapped = 0;
+    } else if (last && wrapped < 2 && isContinuation(l)) {
+      last.description = `${last.description} ${l.replace(/\s+/g, " ").trim()}`.replace(/\s+-\s*$/, "");
+      last.packSize ??= packSizeOf(l);
+      last.raw += `\n${l}`;
+      wrapped++;
+    } else {
+      last = null;
+    }
+  }
+
   return {
     invoiceNumber: findInvoiceNumber(text),
     invoiceDate: findDate(text),
     supplierGuess,
     supplierId: supplier?.id ?? null,
-    total: findTotal(lines),
-    lines: lines.map(parseItemLine).filter((l): l is ParsedLine => l !== null),
+    ...saneTotals(findTotals(lines), items),
+    lines: items,
   };
+}
+
+/** What the lines add up to, and whether a printed total confirms it. */
+export function linesCheck(p: ParsedInvoice) {
+  const sum = r2(p.lines.reduce((s, l) => s + l.quantity * l.unitCost, 0));
+  const near = (n: number | null) => n !== null && Math.abs(n - sum) <= 0.05;
+  const matches = near(p.netTotal) ? "net" : near(p.total) ? "total" : null;
+  return { sum, matches };
+}
+
+/**
+ * Combine two readings of the same photo: keep the lines from the better one (lines that add up
+ * to a printed total, then more cross-checked lines) and fill in totals the other one found.
+ */
+export function bestReading<T extends ParsedInvoice>(a: T, b: T): T {
+  const pool = { total: a.total ?? b.total, netTotal: a.netTotal ?? b.netTotal, vatTotal: a.vatTotal ?? b.vatTotal };
+  // Prefer totals that agree with each other (net + VAT = total).
+  for (const x of [a, b]) {
+    if (x.total !== null && x.netTotal !== null && x.vatTotal !== null && Math.abs(x.netTotal + x.vatTotal - x.total) <= 0.05) {
+      Object.assign(pool, { total: x.total, netTotal: x.netTotal, vatTotal: x.vatTotal });
+    }
+  }
+  const rank = (p: T) => {
+    const { matches } = linesCheck({ ...p, ...pool });
+    return (matches ? 1000 : 0) + p.lines.filter((l) => l.checked).length * 10 + p.lines.length;
+  };
+  const lines = rank(b) > rank(a) ? b : a;
+  const pick = <K extends keyof ParsedInvoice>(k: K) => (lines[k] ?? (lines === a ? b : a)[k]) as T[K];
+  return { ...lines, ...pool, invoiceNumber: pick("invoiceNumber"), invoiceDate: pick("invoiceDate"), supplierGuess: pick("supplierGuess") };
 }
 
 // ---------- matching invoice descriptions to stock items ----------
@@ -257,7 +458,7 @@ export function scoreMatch(description: string, item: MatchableItem): number {
   return Math.max(tokenScore * 0.95, dice(description, item.name));
 }
 
-export function rankMatches(description: string, items: MatchableItem[], limit = 3) {
+export function rankMatches<T extends MatchableItem>(description: string, items: T[], limit = 3) {
   return items
     .map((item) => ({ item, score: Math.round(scoreMatch(description, item) * 100) / 100 }))
     .filter((m) => m.score >= 0.35)

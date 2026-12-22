@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { date, dateTime, qty } from "@/lib/format";
+import { date, dateTime, lineAmount } from "@/lib/format";
 import type { StockEntry } from "@/lib/types";
 import { Loading } from "@/components/ui";
 import { EntryEditor, InvoicePanel } from "@/components/EntryEditor";
@@ -59,9 +59,7 @@ export default function StaffInvoicePage() {
                   <span className="block truncate font-medium">{l.item?.name ?? l.description ?? "—"}</span>
                   {l.item && l.description && l.description !== l.item.name && <span className="block truncate text-xs text-gray-500">{l.description}</span>}
                 </span>
-                <span className="shrink-0 tabular-nums">
-                  {qty(l.quantity)} {l.item?.unit}
-                </span>
+                <span className="shrink-0 text-right text-sm tabular-nums">{lineAmount(l)}</span>
               </li>
             ))}
           </ul>

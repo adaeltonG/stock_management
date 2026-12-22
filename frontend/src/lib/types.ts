@@ -86,9 +86,15 @@ export interface StockEntryLine {
   id: string;
   itemId: string | null;
   description: string | null;
+  /** Packs as on the invoice; stock goes up by quantity x packSize. */
   quantity: string;
+  /** Price of one pack. */
   unitCost: string;
-  item?: { id: string; name: string; sku: string; unit: string; costPrice: string } | null;
+  /** Units in one pack (1 = singles). */
+  packSize: string;
+  /** Read from a photo without being able to cross-check it. */
+  flagged?: boolean;
+  item?: { id: string; name: string; sku: string; unit: string; costPrice: string; image?: string | null; packs?: ItemPack[] } | null;
 }
 
 export interface StockEntry {
@@ -100,6 +106,10 @@ export interface StockEntry {
   source: "MANUAL" | "INVOICE_SCAN";
   status: "DRAFT" | "POSTED";
   ocrText?: string | null;
+  /** Totals printed on a scanned invoice. */
+  invoiceNet?: string | null;
+  invoiceVat?: string | null;
+  invoiceTotal?: string | null;
   notes: string | null;
   total: string;
   hasImage?: boolean;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { ArrowLeft } from "lucide-react";
-import { date, dateTime, money, num, qty } from "@/lib/format";
+import { date, dateTime, lineAmount, money, num, packName } from "@/lib/format";
 import type { StockEntry } from "@/lib/types";
 import { Badge, Card, Loading, PageHeader, Table } from "@/components/ui";
 import { EntryEditor, InvoicePanel } from "@/components/EntryEditor";
@@ -61,8 +61,8 @@ function PostedEntry({ entry }: { entry: StockEntry }) {
             <thead>
               <tr>
                 <th>Item</th>
-                <th className="text-right">Qty</th>
-                <th className="text-right">Unit cost</th>
+                <th className="text-right">Received</th>
+                <th className="text-right">Price</th>
                 <th className="text-right">Total</th>
               </tr>
             </thead>
@@ -79,10 +79,11 @@ function PostedEntry({ entry }: { entry: StockEntry }) {
                     )}
                     {l.description && l.item && l.description !== l.item.name && <div className="text-xs text-gray-400">{l.description}</div>}
                   </td>
+                  <td className="text-right tabular-nums">{lineAmount(l)}</td>
                   <td className="text-right tabular-nums">
-                    {qty(l.quantity)} {l.item?.unit}
+                    {money(l.unitCost)}
+                    {num(l.packSize) > 1 && <div className="text-xs text-gray-400">per {packName(l.packSize, l.item?.packs).toLowerCase()}</div>}
                   </td>
-                  <td className="text-right tabular-nums">{money(l.unitCost)}</td>
                   <td className="text-right tabular-nums">{money(num(l.quantity) * num(l.unitCost))}</td>
                 </tr>
               ))}
