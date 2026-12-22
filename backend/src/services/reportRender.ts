@@ -4,6 +4,19 @@ import type { ColumnFormat, Report } from "./reports.js";
 
 const CURRENCY = process.env.CURRENCY_SYMBOL || "£";
 
+// Dates as in the app: 22/12/2026 and 22/12/2026 13:48, in UK time whatever the server's clock is set to.
+const REPORT_TZ = process.env.REPORT_TIMEZONE || "Europe/London";
+const ukDate = new Intl.DateTimeFormat("en-GB", { timeZone: REPORT_TZ, day: "2-digit", month: "2-digit", year: "numeric" });
+const ukDateTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: REPORT_TZ,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 export function formatValue(value: unknown, format: ColumnFormat = "text"): string {
   if (value === null || value === undefined || value === "") return "";
   switch (format) {
@@ -12,9 +25,9 @@ export function formatValue(value: unknown, format: ColumnFormat = "text"): stri
     case "number":
       return Number(value).toLocaleString("en-US", { maximumFractionDigits: 3 });
     case "date":
-      return String(value).slice(0, 10);
+      return ukDate.format(new Date(String(value)));
     case "datetime":
-      return String(value).slice(0, 16).replace("T", " ");
+      return ukDateTime.format(new Date(String(value))).replace(",", "");
     default:
       return String(value);
   }

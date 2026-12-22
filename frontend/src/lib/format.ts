@@ -17,19 +17,21 @@ export const priceText = (v: unknown) => {
   return Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 ? n.toFixed(2) : String(n);
 };
 
-export const date = (v: string | Date | null | undefined) =>
-  v ? new Date(v).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "";
+const pad = (n: number) => String(n).padStart(2, "0");
 
-export const dateTime = (v: string | Date | null | undefined) =>
-  v
-    ? new Date(v).toLocaleString(undefined, {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "";
+/** "22/12/2026", whatever language the browser is set to. */
+export const date = (v: string | Date | null | undefined) => {
+  if (!v) return "";
+  const d = new Date(v);
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+};
+
+/** "22/12/2026 13:48", 24-hour clock. */
+export const dateTime = (v: string | Date | null | undefined) => {
+  if (!v) return "";
+  const d = new Date(v);
+  return `${date(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 export const isoDate = (d: Date) => {
   const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);

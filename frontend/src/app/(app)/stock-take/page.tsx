@@ -104,7 +104,7 @@ function StartModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const { data: cats } = useSWR<{ categories: Category[] }>(open ? "/categories" : null);
-  const [name, setName] = useState(() => `Stock take ${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`);
+  const [name, setName] = useState(() => `Stock take ${date(new Date())}`);
   const [categoryId, setCategoryId] = useState("");
   const [busy, setBusy] = useState(false);
 

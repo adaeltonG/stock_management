@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { BarChart3, Download, FileDown, FileText, LineChart, Play } from "lucide-react";
 import { errorMessage, qs, withBuilding } from "@/lib/api";
 import { withBase } from "@/lib/base";
-import { isoDate, money, qty } from "@/lib/format";
+import { date, dateTime, isoDate, money, qty } from "@/lib/format";
 import type { Category, StockTake, Supplier } from "@/lib/types";
 import { Button, Card, Field, Input, Loading, PageHeader, Select, Table } from "@/components/ui";
 import { RequireRole } from "@/components/Shell";
@@ -26,8 +26,8 @@ const fmt = (v: unknown, f?: string) => {
   if (v === null || v === undefined || v === "") return "";
   if (f === "money") return money(v);
   if (f === "number") return qty(v);
-  if (f === "date") return new Date(String(v)).toLocaleDateString();
-  if (f === "datetime") return new Date(String(v)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  if (f === "date") return date(String(v));
+  if (f === "datetime") return dateTime(String(v));
   return String(v);
 };
 

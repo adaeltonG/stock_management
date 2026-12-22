@@ -130,8 +130,8 @@ export default function DashboardPage() {
           <BarChart
             label="Cost of stock taken out per day, last 30 days"
             data={days.map((d) => ({
-              label: d.d.toLocaleDateString(undefined, { day: "numeric", month: "short" }),
-              tooltipLabel: d.d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }),
+              label: d.d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
+              tooltipLabel: d.d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }),
               value: d.out,
             }))}
             format={(v) => money(v)}
