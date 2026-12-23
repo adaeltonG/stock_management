@@ -202,7 +202,7 @@ function Deliveries() {
                   <th className="w-14">Invoice</th>
                   <th>Arrived</th>
                   <th>Supplier</th>
-                  <th className="hidden sm:table-cell">Invoice #</th>
+                  <th className="hidden sm:table-cell">Invoice number</th>
                   <th className="hidden md:table-cell">Lines</th>
                   <th className="text-right">Total</th>
                   <th className="hidden sm:table-cell">Status</th>
