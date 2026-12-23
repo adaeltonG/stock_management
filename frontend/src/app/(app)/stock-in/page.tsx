@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import useSWR from "swr";
-import { Camera, ExternalLink, FileText, Plus, Search, Truck, X } from "lucide-react";
+import { Camera, ExternalLink, Plus, Search, Truck, X } from "lucide-react";
 import { qs } from "@/lib/api";
 import { withBase } from "@/lib/base";
 import { date, isoDate, money } from "@/lib/format";
@@ -213,31 +213,20 @@ function Deliveries() {
               <tbody>
                 {data.entries.map((e) => (
                   <tr key={e.id} onClick={() => router.push(`/stock-in/${e.id}`)} className="cursor-pointer hover:bg-brand-50/50">
-                    <td className="w-12 min-w-12 py-2">
-                      {e.hasImage ? (
+                    <td className="w-12 min-w-12 py-2 pr-0">
+                      {e.hasImage && (
                         <button
                           type="button"
                           onClick={(ev) => {
                             ev.stopPropagation();
                             setViewing(e);
                           }}
-                          className="block overflow-hidden rounded border border-gray-200 bg-white hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-600"
+                          className="flex size-9 items-center justify-center rounded-md text-brand-700 ring-1 ring-inset ring-brand-200 bg-brand-50 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-600"
                           aria-label={`Open invoice photo${e.invoiceNumber ? ` ${e.invoiceNumber}` : ""}`}
                           title="Open invoice photo"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={withBase(`/api/stock-entries/${e.id}/image?size=thumb`)}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            className="h-12 w-9 max-w-none object-cover object-top short:h-10 short:w-[30px]"
-                          />
+                          <Camera className="size-[18px]" strokeWidth={1.75} />
                         </button>
-                      ) : (
-                        <span className="flex h-12 w-9 short:h-10 short:w-[30px] items-center justify-center rounded border border-dashed border-gray-200 text-gray-300" title="Entered manually, no photo">
-                          <FileText className="size-4" />
-                        </span>
                       )}
                     </td>
                     <td className="whitespace-nowrap">
