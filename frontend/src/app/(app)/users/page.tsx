@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
-import { Plus, UserCog } from "lucide-react";
+import { LogOut, Plus, UserCog } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime } from "@/lib/format";
@@ -11,6 +11,7 @@ import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Select, 
 import { RequireRole } from "@/components/Shell";
 import { useBuilding } from "@/lib/building";
 import { useToast } from "@/components/toast";
+import { useDialog } from "@/components/dialog";
 
 const ROLE_INFO: Record<Role, string> = {
   ADMIN: "Everything, including managing users",
@@ -96,6 +97,18 @@ function UserModal({ user, open, isSelf, onClose, onSaved }: { user: User | null
   const { buildings } = useBuilding();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const dialog = useDialog();
+
+  async function signOutEverywhere() {
+    if (!user) return;
+    if (!(await dialog.confirm({ title: `Sign ${user.name} out everywhere?`, message: "They'll need their password to sign in again on every device.", confirmLabel: "Sign out" }))) return;
+    try {
+      const { count } = await api<{ count: number }>(`/users/${user.id}/sign-out`, { method: "POST" });
+      toast(`${user.name} signed out of ${count} device${count === 1 ? "" : "s"}`);
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -124,6 +137,11 @@ function UserModal({ user, open, isSelf, onClose, onSaved }: { user: User | null
       title={user ? `Edit ${user.name}` : "Add user"}
       footer={
         <>
+          {user && !isSelf && (
+            <Button variant="ghost" className="mr-auto" onClick={signOutEverywhere}>
+              <LogOut className="size-4" /> Sign out everywhere
+            </Button>
+          )}
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>

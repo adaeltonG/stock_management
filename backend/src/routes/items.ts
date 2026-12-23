@@ -10,6 +10,7 @@ import { prisma, Prisma } from "../db.js";
 import { badRequest, HttpError, notFound, onlySent, param, q, qInt } from "../lib/http.js";
 import { applyMovement, availableIn, ensureStocks, nextSku, round3, shownIn, stockOf } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
+import { audit, changes, fieldList } from "../lib/audit.js";
 import { bid } from "../middleware/building.js";
 
 export const itemsRouter = Router();
@@ -224,6 +225,12 @@ itemsRouter.post("/", requireRole("MANAGER"), async (req, res) => {
     }
     return tx.item.findUniqueOrThrow({ where: { id: created.id }, include: itemInclude });
   });
+  await audit(req, {
+    action: "item.create",
+    summary: `Added item ${item.name} (${item.sku}) at £${Number(item.costPrice).toFixed(2)} per ${item.unit}${quantity > 0 ? `, opening stock ${quantity}` : ""}`,
+    entity: "item",
+    entityId: item.id,
+  });
   res.status(201).json({ item: await withStock(item, buildingId) });
 });
 
@@ -231,6 +238,9 @@ itemsRouter.patch("/:id", requireRole("MANAGER"), async (req, res) => {
   const { reorderLevel, packs, buildingIds, ...data } = onlySent(itemSchema.partial().parse(req.body), req.body);
   if (data.sku === null) delete data.sku; // SKU cannot be cleared
   const id = param(req, "id");
+  const before = await prisma.item.findUnique({ where: { id }, include: { packs: true, buildings: { select: { id: true } } } });
+  if (!before) throw notFound("Item");
+  const beforeReorder = reorderLevel !== undefined ? (await stockOf(prisma, id, bid(req))).reorderLevel : undefined;
   const item = await prisma.$transaction(async (tx) => {
     const updated = await tx.item.update({
       where: { id },
@@ -251,6 +261,40 @@ itemsRouter.patch("/:id", requireRole("MANAGER"), async (req, res) => {
     }
     return updated;
   });
+
+  const diff: Record<string, { from: unknown; to: unknown }> = changes(before, item, [
+    "name", "sku", "barcode", "description", "unit", "categoryId", "supplierId", "costPrice", "active", "allBuildings",
+  ]);
+  if (reorderLevel !== undefined && Number(beforeReorder) !== reorderLevel) diff.reorderLevel = { from: Number(beforeReorder), to: reorderLevel };
+  const packText = (list: { name: string; size: unknown }[]) => list.map((p) => `${p.name}=${Number(p.size)}`).sort().join(", ");
+  if (packs && packText(before.packs) !== packText(packs)) diff.packs = { from: packText(before.packs), to: packText(packs) };
+  if (buildingIds !== undefined) {
+    const was = before.allBuildings ? "All" : before.buildings.map((b) => b.id).sort().join(",");
+    const now = item.allBuildings ? "All" : [...new Set(buildingIds ?? [])].sort().join(",");
+    if (was !== now) diff.availability = { from: was, to: now };
+  }
+  // Names, not ids, in the log.
+  for (const [field, model] of [["categoryId", "category"], ["supplierId", "supplier"]] as const) {
+    const d = diff[field];
+    if (!d) continue;
+    const ids = [d.from, d.to].filter((v): v is string => typeof v === "string");
+    const rows = model === "category"
+      ? await prisma.category.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })
+      : await prisma.supplier.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+    const name = (v: unknown) => rows.find((r) => r.id === v)?.name ?? null;
+    delete diff[field];
+    diff[model] = { from: name(d.from), to: name(d.to) };
+  }
+  if (Object.keys(diff).length) {
+    const price = diff.costPrice ? ` (cost £${Number(before.costPrice).toFixed(2)} → £${Number(item.costPrice).toFixed(2)})` : "";
+    await audit(req, {
+      action: diff.costPrice ? "item.price" : diff.active ? (item.active ? "item.restore" : "item.archive") : "item.update",
+      summary: `Updated item ${item.name}: ${fieldList(Object.keys(diff))}${price}`,
+      entity: "item",
+      entityId: id,
+      details: { changes: diff },
+    });
+  }
   res.json({ item: await withStock(item, bid(req)) });
 });
 
@@ -259,11 +303,13 @@ itemsRouter.delete("/:id", requireRole("MANAGER"), async (req, res) => {
   const movements = await prisma.stockMovement.count({ where: { itemId: id } });
   if (movements > 0) {
     // Keep history intact: archive instead of deleting.
-    await prisma.item.update({ where: { id }, data: { active: false } });
+    const archived = await prisma.item.update({ where: { id }, data: { active: false } });
+    await audit(req, { action: "item.archive", summary: `Archived item ${archived.name} (${archived.sku})`, entity: "item", entityId: id });
     return res.json({ ok: true, archived: true });
   }
   const deleted = await prisma.item.delete({ where: { id } });
   removePhoto(deleted.imagePath);
+  await audit(req, { action: "item.delete", summary: `Deleted item ${deleted.name} (${deleted.sku})`, entity: "item", entityId: id });
   res.json({ ok: true, archived: false });
 });
 
@@ -293,6 +339,7 @@ itemsRouter.post("/:id/image", requireRole("MANAGER"), imageUpload.single("image
   await fs.promises.writeFile(path.join(photoDir, fileName), photo);
   const item = await prisma.item.update({ where: { id }, data: { imagePath: fileName }, include: itemInclude });
   removePhoto(existing.imagePath);
+  await audit(req, { action: "item.photo", summary: `${existing.imagePath ? "Replaced" : "Added"} the photo of ${item.name}`, entity: "item", entityId: id });
   res.json({ item: await withStock(item, bid(req)) });
 });
 
@@ -302,6 +349,7 @@ itemsRouter.delete("/:id/image", requireRole("MANAGER"), async (req, res) => {
   if (!existing) throw notFound("Item");
   const item = await prisma.item.update({ where: { id }, data: { imagePath: null }, include: itemInclude });
   removePhoto(existing.imagePath);
+  await audit(req, { action: "item.photo", summary: `Removed the photo of ${item.name}`, entity: "item", entityId: id });
   res.json({ item: await withStock(item, bid(req)) });
 });
 
@@ -317,12 +365,16 @@ const adjustSchema = z
 itemsRouter.post("/:id/adjust", requireRole("MANAGER"), async (req, res) => {
   const id = param(req, "id");
   const body = adjustSchema.parse(req.body);
+  let name = "";
+  let was = 0;
   const movement = await prisma.$transaction(async (tx) => {
     const item = await tx.item.findUnique({ where: { id } });
     if (!item) throw notFound("Item");
     const { quantity } = await stockOf(tx, id, bid(req));
     const delta = body.newQuantity !== undefined ? round3(body.newQuantity - quantity) : body.delta!;
     if (delta === 0) throw badRequest("Quantity is unchanged");
+    name = item.name;
+    was = quantity;
     return applyMovement(tx, {
       itemId: id,
       buildingId: bid(req),
@@ -333,6 +385,13 @@ itemsRouter.post("/:id/adjust", requireRole("MANAGER"), async (req, res) => {
       unitCost: Number(item.costPrice),
       preventNegative: true,
     });
+  });
+  await audit(req, {
+    action: "stock.adjust",
+    summary: `Adjusted ${name} from ${was} to ${Number(movement.quantityAfter)}: ${body.reason}`,
+    entity: "item",
+    entityId: id,
+    details: { from: was, to: movement.quantityAfter, reason: body.reason },
   });
   res.json({ movement });
 });

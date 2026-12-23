@@ -69,9 +69,14 @@ model User {
   buildingId   String?
   building     Building? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
   lastLoginAt  DateTime?
+  // Failed sign-ins in a row, and when the account may try again after too many.
+  failedLogins Int       @default(0)
+  lockedUntil  DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  sessions          Session[]
+  auditLogs         AuditLog[]
   movements         StockMovement[]
   stockEntries      StockEntry[]
   stockTakesStarted StockTake[]      @relation("StockTakeStartedBy")
@@ -267,4 +272,41 @@ model StockTakeLine {
   countedBy     User?     @relation(fields: [countedById], references: [id], onDelete: SetNull)
 
   @@unique([stockTakeId, itemId])
+}
+
+/// A signed-in device. The login cookie carries the session id; revoking the row signs that device out.
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  ip         String?
+  userAgent  String?
+
+  @@index([userId])
+}
+
+/// Who did what and when: sign-ins, user and permission changes, item and price edits, deliveries and so on.
+model AuditLog {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// Name at the time (kept if the user is later deleted), or the login name tried on a failed sign-in.
+  actorName  String?
+  /// e.g. "auth.login", "user.update", "item.price"
+  action     String
+  entity     String?
+  entityId   String?
+  summary    String
+  details    Json?
+  ip         String?
+  buildingId String?
+
+  @@index([createdAt])
+  @@index([userId])
+  @@index([action])
 }

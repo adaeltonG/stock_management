@@ -21,6 +21,7 @@ import {
   Smartphone,
   PanelLeftClose,
   PanelLeftOpen,
+  ShieldCheck,
 } from "lucide-react";
 import useSWR from "swr";
 import { ENTRIES_CHANGED } from "@/lib/api";
@@ -57,6 +58,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: "Admin",
     items: [
       { href: "/users", label: "Users", icon: Users, min: "ADMIN" },
+      { href: "/audit", label: "Audit log", icon: ShieldCheck, min: "ADMIN" },
       { href: "/settings", label: "Settings", icon: Settings, min: "MANAGER" },
     ],
   },

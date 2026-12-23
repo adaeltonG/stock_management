@@ -9,6 +9,7 @@ import { badRequest, forbidden, notFound, onlySent, param, q, qDate, qInt } from
 import { imageUpload as upload } from "../lib/upload.js";
 import { applyMovement, availableIn, round2 } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
+import { audit } from "../lib/audit.js";
 import { assertBuildingAccess, bid } from "../middleware/building.js";
 import { cropToText, recognizeText } from "../services/ocr.js";
 import { AUTO_MATCH_THRESHOLD, bestReading, linesCheck, parseInvoiceText, rankMatches } from "../services/invoiceParser.js";
@@ -285,6 +286,14 @@ async function postEntry(tx: Prisma.TransactionClient, id: string, userId: strin
   });
 }
 
+/** "Bidfood invoice 48810240 (10 lines, £4,201.61)" for the audit log. */
+function deliveryLabel(e: { supplier?: { name: string } | null; invoiceNumber?: string | null; total?: unknown; lines?: unknown[] }) {
+  const who = e.supplier?.name ?? "Delivery";
+  const inv = e.invoiceNumber ? ` invoice ${e.invoiceNumber}` : "";
+  const size = e.lines ? ` (${e.lines.length} line${e.lines.length === 1 ? "" : "s"}, £${Number(e.total ?? 0).toFixed(2)})` : "";
+  return `${who}${inv}${size}`;
+}
+
 stockEntriesRouter.post("/", requireRole("MANAGER"), async (req, res) => {
   const body = entrySchema.parse(req.body);
   const entry = await prisma.$transaction(async (tx) => {
@@ -304,6 +313,12 @@ stockEntriesRouter.post("/", requireRole("MANAGER"), async (req, res) => {
     });
     if (body.post) await postEntry(tx, created.id, req.user!.id, body.updateCosts ?? true);
     return tx.stockEntry.findUniqueOrThrow({ where: { id: created.id }, include: detailInclude });
+  });
+  await audit(req, {
+    action: body.post ? "delivery.post" : "delivery.create",
+    summary: `${body.post ? "Entered and added to stock" : "Entered draft"}: ${deliveryLabel(entry)}`,
+    entity: "delivery",
+    entityId: entry.id,
   });
   res.status(201).json({ entry: shapeEntry(entry) });
 });
@@ -336,6 +351,14 @@ stockEntriesRouter.patch("/:id", async (req, res) => {
     if (body.post) await postEntry(tx, id, req.user!.id, body.updateCosts ?? true);
     return tx.stockEntry.findUniqueOrThrow({ where: { id }, include: detailInclude });
   });
+  if (body.post || body.submit) {
+    await audit(req, {
+      action: body.post ? "delivery.post" : "delivery.submit",
+      summary: `${body.post ? "Added to stock" : "Sent for approval"}: ${deliveryLabel(entry)}`,
+      entity: "delivery",
+      entityId: id,
+    });
+  }
   res.json({ entry: shapeEntry(entry) });
 });
 
@@ -347,16 +370,18 @@ stockEntriesRouter.post("/:id/post", requireRole("MANAGER"), async (req, res) =>
   assertBuildingAccess(req, existing.buildingId);
   await prisma.$transaction((tx) => postEntry(tx, id, req.user!.id, updateCosts));
   const entry = await prisma.stockEntry.findUniqueOrThrow({ where: { id }, include: detailInclude });
+  await audit(req, { action: "delivery.post", summary: `Added to stock: ${deliveryLabel(entry)}`, entity: "delivery", entityId: id });
   res.json({ entry: shapeEntry(entry) });
 });
 
 stockEntriesRouter.delete("/:id", async (req, res) => {
   const id = param(req, "id");
-  const entry = await prisma.stockEntry.findUnique({ where: { id } });
+  const entry = await prisma.stockEntry.findUnique({ where: { id }, include: { supplier: { select: { name: true } }, lines: { select: { id: true } } } });
   if (!entry) throw notFound("Stock entry");
   if (entry.status === "POSTED") throw badRequest("A posted delivery cannot be deleted");
   assertCanEdit(req, entry);
   await prisma.stockEntry.delete({ where: { id } });
+  await audit(req, { action: "delivery.delete", summary: `Deleted draft: ${deliveryLabel(entry)}`, entity: "delivery", entityId: id });
   if (entry.imagePath) fs.rm(path.join(invoiceDir, path.basename(entry.imagePath)), { force: true }, () => {});
   res.json({ ok: true });
 });
@@ -437,6 +462,12 @@ stockEntriesRouter.post("/scan", upload.single("image"), async (req, res) => {
   const fileName = `${entry.id}.jpg`;
   await fs.promises.writeFile(path.join(invoiceDir, fileName), stored);
   await prisma.stockEntry.update({ where: { id: entry.id }, data: { imagePath: fileName } });
+  await audit(req, {
+    action: "delivery.scan",
+    summary: `Scanned an invoice photo: ${lines.length} line${lines.length === 1 ? "" : "s"} read, £${Number(totalOf(lines)).toFixed(2)}`,
+    entity: "delivery",
+    entityId: entry.id,
+  });
 
   res.status(201).json({
     entryId: entry.id,

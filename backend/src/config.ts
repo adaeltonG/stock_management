@@ -14,7 +14,8 @@ export const config = {
   port: Number(process.env.PORT ?? 4000),
   databaseUrl: required("DATABASE_URL"),
   jwtSecret: required("JWT_SECRET", isProd ? undefined : "dev-only-secret-change-me"),
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "12h",
+  // How long a sign-in lasts before the user has to sign in again.
+  sessionHours: Math.max(1, Number(process.env.SESSION_HOURS ?? 12) || 12),
   // Set COOKIE_SECURE=true when the site is served over HTTPS.
   cookieSecure: process.env.COOKIE_SECURE === "true",
   // Limits the login cookie to this app when it shares a domain with others, e.g. /stock.

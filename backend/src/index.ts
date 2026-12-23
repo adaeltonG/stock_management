@@ -3,9 +3,11 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
+import { rateLimit } from "express-rate-limit";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
-import { requireAuth } from "./middleware/auth.js";
+import { requireAuth, requireRole } from "./middleware/auth.js";
+import { auditRouter } from "./routes/audit.js";
 import { requireBuilding } from "./middleware/building.js";
 import { buildingsRouter } from "./routes/buildings.js";
 import { errorHandler } from "./middleware/error.js";
@@ -29,6 +31,18 @@ app.use(cookieParser());
 app.use(morgan(config.isProd ? "combined" : "dev"));
 
 const api = express.Router();
+// Flood protection per network address. Generous, because a whole office shares one address.
+api.use(
+  rateLimit({
+    windowMs: 5 * 60_000,
+    limit: 3000,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({ error: "Too many requests from this network. Wait a few minutes and try again." });
+    },
+  }),
+);
 api.get("/health", async (_req, res) => {
   await prisma.$queryRaw`SELECT 1`;
   res.json({ ok: true });
@@ -39,6 +53,7 @@ api.use(requireAuth);
 api.use("/buildings", buildingsRouter);
 api.use("/users", usersRouter);
 api.use("/categories", categoriesRouter);
+api.use("/audit", requireRole("ADMIN"), auditRouter);
 api.use("/suppliers", suppliersRouter);
 // Scoped to the building picked in the switcher
 api.use("/dashboard", requireBuilding, dashboardRouter);

@@ -4,6 +4,7 @@ import { prisma, Prisma } from "../db.js";
 import { badRequest, notFound, param } from "../lib/http.js";
 import { applyMovement, round3, shownIn, stockOf } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
+import { audit } from "../lib/audit.js";
 import { assertBuildingAccess, bid } from "../middleware/building.js";
 
 export const stockTakesRouter = Router();
@@ -52,6 +53,7 @@ stockTakesRouter.post("/", requireRole("MANAGER"), async (req, res) => {
       lines: { create: items.map((i) => ({ itemId: i.id, expectedQty: i.quantity })) },
     },
   });
+  await audit(req, { action: "stocktake.start", summary: `Started stock take "${stockTake.name}" (${items.length} items)`, entity: "stocktake", entityId: stockTake.id });
   res.status(201).json({ stockTake });
 });
 
@@ -189,11 +191,17 @@ stockTakesRouter.post("/:id/complete", requireRole("MANAGER"), async (req, res) 
         where: { id },
         data: { status: "COMPLETED", completedAt: new Date(), completedById: req.user!.id },
       });
-      return { adjusted };
+      return { adjusted, name: take.name };
     },
     { timeout: 120_000, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
   );
-  res.json(result);
+  await audit(req, {
+    action: "stocktake.complete",
+    summary: `Completed stock take "${result.name}": ${result.adjusted} item${result.adjusted === 1 ? "" : "s"} corrected${uncounted === "zero" ? ", uncounted items set to zero" : ""}`,
+    entity: "stocktake",
+    entityId: id,
+  });
+  res.json({ adjusted: result.adjusted });
 });
 
 stockTakesRouter.post("/:id/cancel", requireRole("MANAGER"), async (req, res) => {
@@ -203,5 +211,6 @@ stockTakesRouter.post("/:id/cancel", requireRole("MANAGER"), async (req, res) =>
   assertBuildingAccess(req, take.buildingId);
   if (take.status !== "IN_PROGRESS") throw badRequest("This stock take is already closed");
   await prisma.stockTake.update({ where: { id }, data: { status: "CANCELLED", completedAt: new Date(), completedById: req.user!.id } });
+  await audit(req, { action: "stocktake.cancel", summary: `Cancelled stock take "${take.name}"`, entity: "stocktake", entityId: id });
   res.json({ ok: true });
 });

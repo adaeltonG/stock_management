@@ -5,6 +5,7 @@ import { prisma, Prisma } from "../db.js";
 import { badRequest } from "../lib/http.js";
 import { applyMovement, ensureStocks, nextSku, round3 } from "../lib/stock.js";
 import { requireRole } from "../middleware/auth.js";
+import { audit } from "../lib/audit.js";
 import { bid } from "../middleware/building.js";
 import {
   FIELD_LABELS,
@@ -208,5 +209,10 @@ importsRouter.post("/commit", async (req, res) => {
     { timeout: 300_000, maxWait: 10_000 },
   );
 
+  await audit(req, {
+    action: "import.items",
+    summary: `Imported a spreadsheet: ${summary.create} item${summary.create === 1 ? "" : "s"} added, ${summary.update} updated, ${summary.skip} skipped${body.updateQuantities ? ", quantities updated" : ""}`,
+    details: summary,
+  });
   res.json({ results, summary, applied: true });
 });
