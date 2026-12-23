@@ -104,7 +104,7 @@ function Deliveries() {
   return (
     <RequireRole min="MANAGER">
       <PageHeader
-        title="Stock in"
+        title="Deliveries"
         actions={
           <>
             <Link href="/stock-in/scan">
@@ -199,9 +199,7 @@ function Deliveries() {
             <Table>
               <thead>
                 <tr>
-                  <th className="w-14">
-                    <span className="sr-only">Invoice photo</span>
-                  </th>
+                  <th className="w-14">Invoice</th>
                   <th>Arrived</th>
                   <th>Supplier</th>
                   <th className="hidden sm:table-cell">Invoice #</th>

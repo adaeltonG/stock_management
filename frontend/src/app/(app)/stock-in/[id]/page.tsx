@@ -19,7 +19,7 @@ export default function StockEntryPage() {
   return (
     <RequireRole min="MANAGER">
       <Link href="/stock-in" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-gray-500 hover:text-brand-700">
-        <ArrowLeft className="size-4" /> Stock in
+        <ArrowLeft className="size-4" /> Deliveries
       </Link>
       {!data ? (
         <Loading />
