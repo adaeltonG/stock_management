@@ -7,10 +7,10 @@ import useSWR from "swr";
 import { ArrowLeft, Archive, ImagePlus, Pencil, Printer, SlidersHorizontal, Trash2 } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { dateTime, money, movementLabel, num, qty } from "@/lib/format";
+import { dateTime, money, num, qty } from "@/lib/format";
 import { useBuilding } from "@/lib/building";
 import type { Item, Movement } from "@/lib/types";
-import { Badge, Button, Card, Field, Input, Loading, Modal, Table } from "@/components/ui";
+import { Badge, Button, Card, Field, Input, Loading, Modal, MovementBadge, Table } from "@/components/ui";
 import { ItemForm } from "@/components/ItemForm";
 import { Barcode } from "@/components/Barcode";
 import { ItemPhoto } from "@/components/ItemPhoto";
@@ -156,7 +156,7 @@ export default function ItemDetailPage() {
                   <tr key={m.id}>
                     <td className="whitespace-nowrap text-gray-600">{dateTime(m.createdAt)}</td>
                     <td>
-                      <Badge color={m.type === "IN" ? "green" : m.type === "OUT" ? "amber" : "blue"}>{movementLabel[m.type]}</Badge>
+                      <MovementBadge type={m.type} />
                     </td>
                     <td className={`text-right font-semibold tabular-nums ${num(m.quantity) < 0 ? "text-red-600" : "text-brand-700"}`}>
                       {num(m.quantity) > 0 ? "+" : ""}

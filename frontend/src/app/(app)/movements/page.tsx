@@ -7,7 +7,7 @@ import { History, Search } from "lucide-react";
 import { qs } from "@/lib/api";
 import { dateTime, movementLabel, num, qty } from "@/lib/format";
 import type { Movement } from "@/lib/types";
-import { Badge, Card, Empty, Input, Loading, PageHeader, Pager, Select, Table, useDebounced } from "@/components/ui";
+import { Card, Empty, Input, Loading, MovementBadge, PageHeader, Pager, Select, Table, useDebounced } from "@/components/ui";
 import { RequireRole } from "@/components/Shell";
 
 export default function MovementsPage() {
@@ -73,7 +73,7 @@ export default function MovementsPage() {
                       <div className="text-xs text-gray-400">{m.item?.sku}</div>
                     </td>
                     <td>
-                      <Badge color={m.type === "IN" ? "green" : m.type === "OUT" ? "amber" : "blue"}>{movementLabel[m.type]}</Badge>
+                      <MovementBadge type={m.type} />
                     </td>
                     <td className={`whitespace-nowrap text-right font-semibold tabular-nums ${num(m.quantity) < 0 ? "text-red-600" : "text-brand-700"}`}>
                       {num(m.quantity) > 0 ? "+" : ""}

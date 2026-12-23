@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import clsx from "clsx";
-import { Loader2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Loader2, Pencil, SquareCheck, X, type LucideIcon } from "lucide-react";
+import { movementLabel } from "@/lib/format";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost" | "outline";
 type Size = "sm" | "md" | "lg" | "xl";
@@ -116,12 +117,29 @@ const badgeColors = {
   blue: "bg-sky-50 text-sky-900 ring-sky-200 [--dot:var(--color-sky-600)]",
 };
 
-export function Badge({ color = "gray", children }: { color?: keyof typeof badgeColors; children: ReactNode }) {
+export function Badge({ color = "gray", icon: Icon, children }: { color?: keyof typeof badgeColors; icon?: LucideIcon; children: ReactNode }) {
   return (
     <span className={clsx("inline-flex items-center gap-1.5 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset", badgeColors[color])}>
-      <span className="size-1.5 rounded-full bg-(--dot)" aria-hidden />
+      {Icon ? <Icon className="size-3.5 shrink-0" strokeWidth={2.25} aria-hidden /> : <span className="size-1.5 rounded-full bg-(--dot)" aria-hidden />}
       {children}
     </span>
+  );
+}
+
+const movementStyle: Record<string, { color: keyof typeof badgeColors; icon: LucideIcon }> = {
+  IN: { color: "green", icon: ArrowDown },
+  OUT: { color: "amber", icon: ArrowUp },
+  ADJUSTMENT: { color: "blue", icon: Pencil },
+  STOCKTAKE: { color: "blue", icon: SquareCheck },
+};
+
+/** The chip for a stock movement: ↓ Received, ↑ Taken out, ✎ Adjustment, ☑ Stock take. */
+export function MovementBadge({ type }: { type: string }) {
+  const style = movementStyle[type] ?? { color: "gray" as const, icon: undefined };
+  return (
+    <Badge color={style.color} icon={style.icon}>
+      {movementLabel[type] ?? type}
+    </Badge>
   );
 }
 

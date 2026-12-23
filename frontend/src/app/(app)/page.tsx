@@ -5,9 +5,9 @@ import useSWR from "swr";
 import clsx from "clsx";
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Camera, ClipboardCheck, ScanLine } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { dateTime, isoDate, money, movementLabel, num, qty } from "@/lib/format";
+import { dateTime, isoDate, money, num, qty } from "@/lib/format";
 import type { Movement } from "@/lib/types";
-import { Badge, Card, Loading, PageHeader } from "@/components/ui";
+import { Card, Loading, MovementBadge, PageHeader } from "@/components/ui";
 import { BarChart } from "@/components/BarChart";
 
 type Dashboard = {
@@ -194,7 +194,7 @@ export default function DashboardPage() {
                   {qty(m.quantity)} <span className="font-sans text-gray-400">{m.item?.unit}</span>
                 </span>
                 <span className="hidden w-28 shrink-0 md:block">
-                  <Badge color={m.type === "IN" ? "green" : m.type === "OUT" ? "amber" : "blue"}>{movementLabel[m.type]}</Badge>
+                  <MovementBadge type={m.type} />
                 </span>
                 <span className="hidden w-36 shrink-0 text-right text-xs text-gray-400 sm:block">{dateTime(m.createdAt)}</span>
               </li>

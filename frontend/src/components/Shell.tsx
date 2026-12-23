@@ -106,9 +106,9 @@ export function Shell({ children }: { children: ReactNode }) {
       {groups.map((g, gi) => (
         <div key={g.group}>
           {rail ? (
-            gi > 0 && <div className="mx-2 mb-2 border-t border-gray-300/70" aria-hidden />
+            gi > 0 && <div className="mx-2 mb-2 border-t border-white/15" aria-hidden />
           ) : (
-            <p className="px-3 pb-1.5 short:pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">{g.group}</p>
+            <p className="px-3 pb-1.5 short:pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-white/45">{g.group}</p>
           )}
           <div className="flex flex-col gap-0.5">
             {g.items.map(({ href, label, icon: Icon }) => {
@@ -123,12 +123,11 @@ export function Shell({ children }: { children: ReactNode }) {
                     "relative flex items-center rounded-md transition-colors",
                     rail ? "justify-center py-2.5 short:py-2" : "gap-3 px-3 py-2.5 text-[15px] short:py-1.5 short:text-sm",
                     active
-                      ? "bg-white font-medium text-gray-900 ring-1 ring-gray-200"
-                      : "text-gray-600 hover:bg-gray-200/50 hover:text-gray-900",
+                      ? "bg-white font-semibold text-brand-900"
+                      : "text-white/75 hover:bg-white/10 hover:text-white",
                   )}
                 >
-                  {active && <span className={clsx("absolute inset-y-2 w-[3px] rounded-r bg-brand-600", rail ? "-left-2" : "-left-3")} aria-hidden />}
-                  <Icon className={clsx("size-[18px]", active ? "text-brand-700" : "text-gray-400")} strokeWidth={1.75} />
+                  <Icon className={clsx("size-[18px] shrink-0", active ? "text-brand-600" : "text-white/55")} strokeWidth={1.75} />
                   <span className={rail ? "sr-only" : undefined}>{label}</span>
                   {href === "/stock-in" && <WaitingCount dot={rail} />}
                 </Link>
@@ -148,11 +147,11 @@ export function Shell({ children }: { children: ReactNode }) {
     .toUpperCase();
 
   const avatar = (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-semibold text-gray-700" title={user.name}>
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-xs font-semibold text-white" title={user.name}>
       {initials}
     </span>
   );
-  const iconLink = "rounded-md p-2 text-gray-500 hover:bg-gray-200/50 hover:text-gray-900";
+  const iconLink = "rounded-md p-2 text-white/60 hover:bg-white/10 hover:text-white";
   const accountLink = (
     <Link href="/account" title="Account" aria-label="Account" className={iconLink}>
       <KeyRound className="size-[18px]" strokeWidth={1.75} />
@@ -165,12 +164,12 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 
   const userBox = (
-    <div className="border-t border-gray-200 p-3 short:py-2">
+    <div className="border-t border-white/15 p-3 short:py-2">
       <div className="flex items-center gap-3 pl-2">
         {avatar}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-gray-900">{user.name}</p>
-          <p className="text-xs text-gray-500">{user.role.charAt(0) + user.role.slice(1).toLowerCase()}</p>
+          <p className="truncate text-sm font-medium text-white">{user.name}</p>
+          <p className="text-xs text-white/55">{user.role.charAt(0) + user.role.slice(1).toLowerCase()}</p>
         </div>
         {accountLink}
         {signOut}
@@ -179,7 +178,7 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 
   const railUserBox = (
-    <div className="flex flex-col items-center gap-1 border-t border-gray-200 px-2 py-3 short:py-2">
+    <div className="flex flex-col items-center gap-1 border-t border-white/15 px-2 py-3 short:py-2">
       {avatar}
       {accountLink}
       {signOut}
@@ -187,10 +186,10 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 
   const brand = (
-    <div className="flex items-center gap-2.5 px-6 pb-4 pt-6 short:pb-3 short:pt-4">
-      <Mark className="size-7" />
-      <span className="text-[17px] font-semibold tracking-[-0.02em] text-gray-900">
-        Stock <span className="font-normal text-gray-500">Manager</span>
+    <div className="flex min-w-0 items-center gap-2.5 pb-4 pl-5 pt-6 short:pb-3 short:pt-4">
+      <Mark className="size-7 shrink-0" onDark />
+      <span className="whitespace-nowrap text-[17px] font-semibold tracking-[-0.02em] text-white">
+        Stock <span className="font-normal text-white/65">Manager</span>
       </span>
     </div>
   );
@@ -201,7 +200,7 @@ export function Shell({ children }: { children: ReactNode }) {
     </div>
   );
 
-  const railButton = "rounded-md p-2 text-gray-500 hover:bg-gray-200/60 hover:text-gray-900";
+  const railButton = "rounded-md p-2 text-white/60 hover:bg-white/10 hover:text-white";
 
   return (
     <BuildingProvider fallback={spinner}>
@@ -209,14 +208,14 @@ export function Shell({ children }: { children: ReactNode }) {
         {/* Desktop / iPad landscape sidebar; folds to an icon rail to give pages more room */}
         <aside
           className={clsx(
-            "no-print fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-gray-200 bg-[#efece4] lg:flex",
+            "no-print fixed inset-y-0 left-0 z-30 hidden flex-col bg-brand-800 lg:flex",
             collapsed ? "w-16" : "w-60",
           )}
         >
           {collapsed ? (
             <>
               <div className="flex flex-col items-center gap-1 pb-3 pt-5 short:pt-4">
-                <Mark className="size-7" />
+                <Mark className="size-7" onDark />
                 <button onClick={toggleCollapsed} title="Expand menu" aria-label="Expand menu" className={clsx(railButton, "mt-1")}>
                   <PanelLeftOpen className="size-[18px]" strokeWidth={1.75} />
                 </button>
@@ -227,14 +226,14 @@ export function Shell({ children }: { children: ReactNode }) {
             </>
           ) : (
             <>
-              <div className="flex items-center justify-between pr-3">
+              <div className="flex items-center justify-between gap-1 pr-2">
                 {brand}
                 <button onClick={toggleCollapsed} title="Collapse menu" aria-label="Collapse menu" className={railButton}>
                   <PanelLeftClose className="size-[18px]" strokeWidth={1.75} />
                 </button>
               </div>
               <div className="px-3 pb-4 short:pb-3">
-                <BuildingSwitcher compact wide />
+                <BuildingSwitcher compact wide onDark />
               </div>
               {navFor(false)}
               {userBox}
@@ -258,10 +257,10 @@ export function Shell({ children }: { children: ReactNode }) {
         {open && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-gray-950/35" onClick={() => setOpen(false)} />
-            <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-[#efece4] shadow-2xl">
+            <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-brand-800 shadow-2xl">
               <div className="flex items-center justify-between pr-3">
                 {brand}
-                <button onClick={() => setOpen(false)} className="rounded-md p-2 text-gray-700 hover:bg-gray-200/60" aria-label="Close menu">
+                <button onClick={() => setOpen(false)} className="rounded-md p-2 text-white hover:bg-white/10" aria-label="Close menu">
                   <X className="size-6" />
                 </button>
               </div>
@@ -302,7 +301,7 @@ function RailBuildings() {
             }}
             className={clsx(
               "flex h-8 w-11 items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition",
-              active ? "bg-gray-900 text-white" : "bg-white text-gray-600 ring-1 ring-gray-300 hover:bg-gray-100",
+              active ? "bg-white text-brand-900" : "bg-black/15 text-white/70 hover:bg-white/10 hover:text-white",
             )}
           >
             <span className="size-1.5 rounded-full" style={{ background: colorOf(b.id) }} aria-hidden />
