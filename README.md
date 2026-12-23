@@ -116,13 +116,42 @@ chmod +x scripts/backup.sh
 ./scripts/backup.sh          # writes backups/db-<date>.dump and backups/uploads-<date>.tar.gz
 ```
 
-Schedule it daily with cron (example in the script) and copy `backups/` off the server. Backups older
-than 30 days are deleted after each successful run (set `KEEP_DAYS` to change this).
+Schedule it daily with cron (example in the script). Backups older than 30 days are deleted after
+each successful run (set `KEEP_DAYS` to change this).
+
+#### Encrypted offsite copies
+
+Set `BACKUP_PASSPHRASE_FILE` to a root-only file holding a long random passphrase, and each run
+also writes AES-256 encrypted copies to `backups/offsite/*.gpg`. Only those files leave the server.
+
+```bash
+sudo sh -c 'umask 077; openssl rand -base64 48 > /etc/stock-backup.passphrase'
+# in the cron line:  BACKUP_PASSPHRASE_FILE=/etc/stock-backup.passphrase ./scripts/backup.sh
+```
+
+**Keep a copy of the passphrase somewhere other than the server** (a password manager). Without it
+the offsite copies can't be opened.
+
+`scripts/pull-offsite-backups.sh` copies the encrypted files to another machine over SSH (only new
+files, keeps 90 days, writes `pull.log` next to the backups). Run it from a scheduled task.
+
+Restore from an encrypted copy:
+
+```bash
+gpg --decrypt db-YYYYMMDD-HHMMSS.dump.gpg > db-YYYYMMDD-HHMMSS.dump      # asks for the passphrase
+gpg --decrypt uploads-YYYYMMDD-HHMMSS.tar.gz.gpg > uploads-YYYYMMDD-HHMMSS.tar.gz
+```
 
 Restore a database dump:
 
 ```bash
 docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < backups/db-YYYYMMDD-HHMMSS.dump
+```
+
+Restore the invoice photos:
+
+```bash
+docker compose exec -T backend sh -c 'rm -rf /data/uploads && tar -xzf - -C /data' < backups/uploads-YYYYMMDD-HHMMSS.tar.gz
 ```
 
 ---
