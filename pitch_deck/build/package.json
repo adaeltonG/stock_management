@@ -1,0 +1,10 @@
+{
+  "name": "stock-manager-pitch-deck",
+  "private": true,
+  "description": "Builds pitch_deck/Stock-Manager-pitch.pptx. Run: npm install && node build-deck.js",
+  "dependencies": {
+    "lucide-static": "^0.468.0",
+    "pptxgenjs": "^4.0.1",
+    "sharp": "^0.34.0"
+  }
+}
