@@ -437,7 +437,9 @@ stockEntriesRouter.post("/scan", upload.single("image"), async (req, res) => {
     const hasThatPack = item?.packs.some((p) => Number(p.size) === l.packSize);
     const countedInPacks = item && !hasThatPack && /^(case|box|pack|tray|crate|outer)s?$/i.test(item.unit);
     const packSize = l.packSize && !countedInPacks ? l.packSize : 1;
-    return { description, quantity: l.quantity, unitCost: l.unitCost, packSize, itemId, flagged: !l.checked };
+    // A delivery note has no prices: start from what the item costs now, for the reviewer to check.
+    const unitCost = l.unitCost > 0 || !item ? l.unitCost : Math.round(Number(item.costPrice) * packSize * 100) / 100;
+    return { description, quantity: l.quantity, unitCost, packSize, itemId, flagged: !l.checked };
   });
 
   const notes = !parsed.supplierId && parsed.supplierGuess ? `Supplier on invoice: ${parsed.supplierGuess}` : null;

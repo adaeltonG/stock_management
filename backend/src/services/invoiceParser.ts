@@ -349,6 +349,32 @@ function parseItemLine(raw: string): ParsedLine | null {
   };
 }
 
+/** How a delivery note counts the quantity; OCR often clips it ("15 Ca", "30 cia"). */
+const NOTE_UNIT = /^(cases?|c[a-z]{1,2}|ea|each|units?|pcs?|pk|packs?|box(?:es)?|trays?|outers?|ctns?|cartons?|bags?|btls?|bottles?|kg)$/i;
+
+/**
+ * A line from a shipment or delivery note, which has no prices: "GG2503 DIFG Grab n Go Mango (40 x 25g) 15 Case".
+ * Only a line that starts with a stock code and ends in a quantity and unit counts, so stray text doesn't.
+ * The price is left at 0 for the reviewer (or taken from the matched item's cost).
+ */
+function parsePricelessLine(raw: string): ParsedLine | null {
+  const line = raw.replace(/[|_[\]{}]+/g, " ").replace(/\s+/g, " ").trim();
+  if (line.length < 8 || SKIP_LINE.test(line) || /\d[.,]\d{2}\b|[£$€]/.test(line)) return null;
+  const tokens = line.split(" ");
+  const code = tokens[0].replace(/[^A-Za-z0-9]+$/, "");
+  if (!CODE_TOKEN.test(code) || /%/.test(code)) return null;
+  // The quantity and unit come last, apart from a few specks OCR picked up beside the page.
+  for (let i = tokens.length - 2; i >= 2 && tokens.length - i <= 5; i--) {
+    if (!/^\d{1,4}$/.test(tokens[i]) || !NOTE_UNIT.test(tokens[i + 1].replace(/[^A-Za-z]/g, ""))) continue;
+    const description = tokens.slice(1, i).join(" ").replace(/^[-*.#:;,\s]+|[-*.:;,\s]+$/g, "");
+    const realWords = description.split(" ").filter((w) => /^[A-Za-z][A-Za-z'&.]{2,}$/.test(w.replace(/[,()]/g, "")) && /[aeiouy]/i.test(w));
+    const quantity = Number(tokens[i]);
+    if (realWords.length < 2 || !(quantity > 0)) return null;
+    return { description, code: code.toUpperCase(), quantity, unitCost: 0, packSize: packSizeOf(description), checked: false, raw };
+  }
+  return null;
+}
+
 /** Share of tokens that look like real words (letters, a vowel, 3+ long) - low for OCR noise. */
 function wordShare(text: string): number {
   const words = text.split(/\s+/).filter(Boolean);
@@ -383,16 +409,20 @@ export function parseInvoiceText(text: string, knownSuppliers: { id: string; nam
     .sort((a, b) => b.name.length - a.name.length)[0];
   const supplierGuess =
     supplier?.name ??
-    lines.slice(0, 8).find((l) => (l.match(/[A-Za-z]/g) ?? []).length >= 3 && wordShare(l) >= 0.5 && !/invoice|date|tel|page/i.test(l)) ??
+    nameFromWebsite(text, lines) ??
+    lines.slice(0, 8).find((l) => (l.match(/[A-Za-z]/g) ?? []).length >= 3 && wordShare(l) >= 0.5 && !/invoice|date|tel|page/i.test(l) && !DOC_TITLE.test(l)) ??
     null;
 
   const items: ParsedLine[] = [];
+  // Lines without prices, as on a shipment or delivery note; used when they outnumber priced ones.
+  const noteItems: ParsedLine[] = [];
   let last: ParsedLine | null = null;
   let wrapped = 0;
   for (const l of lines) {
-    const item = parseItemLine(l);
+    const priced = parseItemLine(l);
+    const item = priced ?? parsePricelessLine(l);
     if (item) {
-      items.push(item);
+      (priced ? items : noteItems).push(item);
       last = item;
       wrapped = 0;
     } else if (last && wrapped < 2 && isContinuation(l)) {
@@ -411,8 +441,41 @@ export function parseInvoiceText(text: string, knownSuppliers: { id: string; nam
     supplierGuess,
     supplierId: supplier?.id ?? null,
     ...saneTotals(findTotals(lines), items),
-    lines: items,
+    lines: noteItems.length > items.length ? noteItems : items,
   });
+}
+
+/** A document's own title, never the supplier's name. */
+const DOC_TITLE = /^(shipment|delivery|despatch|dispatch|packing|invoice|tax\s+invoice|credit|statement|remittance|pro\s*-?\s*forma|purchase|sales\s+order|order|goods)\b/i;
+const MAIL_HOSTS = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|btinternet|aol|sky)$/i;
+
+/**
+ * The supplier's name from its website or email address: "delicious-ideas.com" finds
+ * "Delicious Ideas Food Group" on the page, or else gives "Delicious Ideas".
+ */
+function nameFromWebsite(text: string, lines: string[]): string | null {
+  const m = text.match(/(?:https?[:.]?\/\/|www\.|@)((?:[a-z0-9-]+\.)*?)([a-z0-9-]{3,})\.(?:co\.uk|org\.uk|com|uk|net|org|co)\b/i);
+  if (!m || MAIL_HOSTS.test(m[2]) || /^www$/i.test(m[2])) return null;
+  const words = m[2].split("-").filter((w) => /[a-z]/i.test(w));
+  if (!words.length || words.join("").length < 4) return null;
+  // Letter by letter, spaces optional: "ddcfoods" finds "DDC Foods" as well as "Ddcfoods".
+  const chars = words.join("").replace(/[^a-z0-9]/gi, "").split("");
+  const phrase = new RegExp(`(?<![A-Za-z0-9@.])${chars.join("[\\s&.-]?")}(?![A-Za-z0-9])`, "gi");
+  for (const l of lines) {
+    if (/https?|www|@/i.test(l)) continue;
+    // Skip the web address itself, however OCR spaced it ("ddcfoods. co.uk").
+    const hit = [...l.matchAll(phrase)].find((m) => !/^[.,]?\s*(co|com|uk|org|net)\b/i.test(l.slice(m.index! + m[0].length)));
+    if (!hit) continue;
+    // The name as printed, plus words that are part of a company name ("Food Group", "Ltd").
+    const name = [hit[0].replace(/\s+/g, " ").trim()];
+    for (const t of l.slice(hit.index! + hit[0].length).trim().split(/\s+/)) {
+      if (!/^(foods?|group|ltd|limited|plc|llp|uk|wholesale|catering|distribution|services|supplies|direct|international|&|and|sons|co)\.?$/i.test(t)) break;
+      name.push(t);
+    }
+    while (name.length > 1 && /^(&|and)$/i.test(name[name.length - 1])) name.pop();
+    return name.join(" ");
+  }
+  return words.map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(" ");
 }
 
 /**
