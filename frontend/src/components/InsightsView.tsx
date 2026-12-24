@@ -92,8 +92,8 @@ export function InsightsView({ onOpenReport }: { onOpenReport: (key: string) => 
               value={m(data.kpis.avgMonthlyUsed)}
               icon={<CalendarRange className="size-5" />}
             />
-            <StatTile label={`Used, last ${months} months`} value={m(data.kpis.usedTotal)} icon={<ArrowUpFromLine className="size-5" />} />
-            <StatTile label={`Received, last ${months} months`} value={m(data.kpis.receivedTotal)} icon={<ArrowDownToLine className="size-5" />} />
+            <StatTile label={`Used, last ${months} months`} value={m(data.kpis.usedTotal)} icon={<ArrowDownToLine className="size-5" />} />
+            <StatTile label={`Received, last ${months} months`} value={m(data.kpis.receivedTotal)} icon={<ArrowUpFromLine className="size-5" />} />
             <StatTile
               label="Items to reorder"
               value={String(data.kpis.lowStockCount)}

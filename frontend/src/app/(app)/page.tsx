@@ -47,7 +47,7 @@ export default function DashboardPage() {
 
   const actions = [
     { href: "/take", label: "Take stock out", icon: ScanLine, min: "STAFF" as const },
-    { href: "/stock-in/new", label: "Receive delivery", icon: ArrowDownToLine, min: "MANAGER" as const },
+    { href: "/stock-in/new", label: "Receive delivery", icon: ArrowUpFromLine, min: "MANAGER" as const },
     { href: "/stock-in/scan", label: "Scan an invoice", icon: Camera, min: "MANAGER" as const },
     { href: "/stock-take", label: "Stock take", icon: ClipboardCheck, min: "STAFF" as const },
   ].filter((a) => can(a.min));
@@ -181,9 +181,9 @@ export default function DashboardPage() {
             {data.recent.map((m) => (
               <li key={m.id} className="flex items-center gap-3 py-2.5 text-sm">
                 {num(m.quantity) >= 0 ? (
-                  <ArrowDownToLine className="size-4 shrink-0 text-brand-600" strokeWidth={1.75} />
+                  <ArrowUpFromLine className="size-4 shrink-0 text-brand-600" strokeWidth={1.75} />
                 ) : (
-                  <ArrowUpFromLine className="size-4 shrink-0 text-amber-600" strokeWidth={1.75} />
+                  <ArrowDownToLine className="size-4 shrink-0 text-amber-600" strokeWidth={1.75} />
                 )}
                 <span className="min-w-0 flex-1 truncate">
                   <span className="font-medium">{m.item?.name}</span>

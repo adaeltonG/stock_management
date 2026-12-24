@@ -127,13 +127,13 @@ export function Badge({ color = "gray", icon: Icon, children }: { color?: keyof 
 }
 
 const movementStyle: Record<string, { color: keyof typeof badgeColors; icon: LucideIcon }> = {
-  IN: { color: "green", icon: ArrowDown },
-  OUT: { color: "amber", icon: ArrowUp },
+  IN: { color: "green", icon: ArrowUp },
+  OUT: { color: "amber", icon: ArrowDown },
   ADJUSTMENT: { color: "blue", icon: Pencil },
   STOCKTAKE: { color: "blue", icon: SquareCheck },
 };
 
-/** The chip for a stock movement: ↓ Received, ↑ Taken out, ✎ Adjustment, ☑ Stock take. */
+/** The chip for a stock movement: ↑ Received, ↓ Taken out, ✎ Adjustment, ☑ Stock take. */
 export function MovementBadge({ type }: { type: string }) {
   const style = movementStyle[type] ?? { color: "gray" as const, icon: undefined };
   return (
