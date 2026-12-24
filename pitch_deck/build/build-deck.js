@@ -17,7 +17,7 @@ const HERE = __dirname;
 const SCREENS = path.join(HERE, "assets", "screens");
 const CACHE = path.join(HERE, ".cache");
 const ICONS = path.join(HERE, "node_modules", "lucide-static", "icons");
-const OUT = path.resolve(HERE, "..", "Stock-Manager-pitch.pptx");
+const OUT = process.env.DECK_OUT || path.resolve(HERE, "..", "Stock-Manager-pitch.pptx");
 fs.mkdirSync(CACHE, { recursive: true });
 
 // ---------------------------------------------------------------- theme
@@ -289,7 +289,7 @@ async function main() {
 		background: { path: bg.dark },
 		objects: [
 			{ placeholder: { options: { name: "title", type: "title", x: M, y: 0.75, w: R - M, h: 0.8, align: "left", fontSize: 40, color: C.background1, valign: "top", margin: 0 }, text: "" } },
-			{ placeholder: { options: { name: "body", type: "body", align: "left", x: M, y: 1.55, w: 11.6, h: 0.45, fontSize: 16, color: C.accent6, valign: "top", margin: 0 }, text: "" } },
+			{ placeholder: { options: { name: "body", type: "body", align: "left", x: M, y: 1.55, w: 11.6, h: 0.75, fontSize: 16, color: C.accent6, valign: "top", margin: 0 }, text: "" } },
 		],
 	});
 
@@ -343,18 +343,16 @@ async function main() {
 	let s = pres.addSlide({ masterName: "Title", sectionTitle: "Introduction" });
 	s.addImage({ data: LOGO_ON_DARK, x: M, y: 0.6, w: 0.44, h: 0.44, altText: "Stock Manager logo", objectName: "Logo" });
 	text(s, "Stock Manager", { x: 1.17, y: 0.6, w: 4, h: 0.44, fontFace: HEAD, fontSize: 18, color: C.background1, valign: "middle", objectName: "Product name" });
-	s.addText("Every item.\nEvery delivery.\nEvery pound.", { placeholder: "title" });
+	s.addText("Every Item.\nEvery Delivery.\nEvery Pound.", { placeholder: "title" });
 	s.addText("The professional stock system for our pantries. Live at The Tower, and built to roll out across JLL contracts.", { placeholder: "body" });
 	text(s, [
-		{ text: "Adaelton Goulart (TOM)", options: { fontFace: HEAD, fontSize: 15, color: C.background1, breakLine: true } },
-		{ text: "December 2026", options: { fontSize: 13, color: C.accent4 } },
+		{ text: "Adaelton Goulart (TOM)", options: { fontFace: HEAD, fontSize: 15, color: C.background1 } },
 	], { x: M, y: 6.12, w: 4.5, h: 0.7, paraSpaceAfter: 2, objectName: "Presenter" });
 	place(s, devOverview, { x: 6.55, y: 1.3, w: 5.95, alt: "Stock Manager overview dashboard in a browser", name: "Overview screen" });
 	place(s, devStaffOnDark, { x: 11.05, y: 2.95, w: 1.68, alt: "Stock Manager employee app on a phone", name: "Employee app screen" });
-	demoCaption(s, { x: R - 4.5, w: 4.5, dark: true, align: "right" });
 	s.addNotes(
 		"Thank you for the time today. I'm Adaelton Goulart. I want to show you Stock Manager, the system I built to replace the Google Sheet we use to run pantry stock.\n\n" +
-			"It is already live at The Tower. In the next fifteen minutes I'll show what it does, what it already tells us, what's coming next, and how we could take it to other JLL contracts. At the end I'll ask for four decisions.\n\n" +
+			"It is already live at The Tower. In the next fifteen minutes I'll show what it does, what it already tells us, what's coming next, and how we could take it to other JLL contracts. At the end I'll tell you how I'd like to take it forward.\n\n" +
 			"The screens on this slide and the product slides use demonstration data. The figures on the 'Already live' slide are real.",
 	);
 
@@ -457,9 +455,9 @@ async function main() {
 	{
 		const steps = [
 			{ name: "receipt-text", title: "Receive", body: "Photograph the invoice. Lines, prices and VAT are read for you.", chip: "Phone or desktop", chipIcon: "smartphone" },
-			{ name: "warehouse", title: "Store", body: "Stock updates per building, with barcode labels for the shelves.", chip: "Automatic", chipIcon: "refresh-cw" },
+			{ name: "warehouse", title: "Store", body: "Stock updates per building once the invoice is scanned.", chip: "Automatic", chipIcon: "refresh-cw" },
 			{ name: "shopping-basket", title: "Use", body: "Staff take items out on their phone, by tap or barcode scan.", chip: "Employee app", chipIcon: "smartphone" },
-			{ name: "clipboard-check", title: "Count", body: "Stock takes on iPad, with every difference valued in pounds.", chip: "iPad", chipIcon: "tablet" },
+			{ name: "clipboard-check", title: "Count", body: "Stock takes on iPad or laptop, with every difference valued in pounds.", chip: "iPad", chipIcon: "tablet" },
 			{ name: "chart-column", title: "Report", body: "Usage, value and reorder reports, ready to send to the client.", chip: "Desktop", chipIcon: "monitor" },
 		];
 		const gap = 0.3, w = (R - M - 4 * gap) / 5, d = 0.9, y = 2.05;
@@ -489,7 +487,7 @@ async function main() {
 	// =========================================================== 6. Deliveries
 	s = pres.addSlide({ masterName: "Feature", sectionTitle: "The product" });
 	s.addText("Deliveries straight from the invoice photo", { placeholder: "title" });
-	await featureRow(s, { x: M, y: 2.2, w: 5.75, name: "camera", title: "Snap the invoice", body: "From a phone at the loading bay, or upload a scan in the office." });
+	await featureRow(s, { x: M, y: 2.2, w: 5.75, name: "camera", title: "Snap the invoice", body: "From a phone at the L33, or upload a scan in the office." });
 	await featureRow(s, { x: M, y: 3.32, w: 5.75, name: "scan-text", title: "Read on our own server", body: "No per-scan fees, and invoices never leave our system." });
 	await featureRow(s, { x: M, y: 4.44, w: 5.75, name: "wand-sparkles", title: "Matched to our catalogue", body: "Each line is matched to an item, learning from past deliveries." });
 	await featureRow(s, { x: M, y: 5.56, w: 5.75, name: "shield-check", title: "Checked before stock moves", body: "Totals and VAT are cross-checked, unclear lines are flagged, and a manager approves." });
@@ -527,7 +525,7 @@ async function main() {
 
 	// =========================================================== 8. Stock takes
 	s = pres.addSlide({ masterName: "Feature", sectionTitle: "The product" });
-	s.addText("Stock takes on iPad, answered in pounds", { placeholder: "title" });
+	s.addText("Stock takes on iPad!", { placeholder: "title" });
 	await featureRow(s, { x: M, y: 2.2, w: 5.75, name: "clipboard-check", title: "Count item by item", body: "Tap a tile or scan a barcode; every product shows its photo." });
 	await featureRow(s, { x: M, y: 3.32, w: 5.75, name: "circle-check", title: "One tap when it matches", body: "Confirm an expected count without typing a number." });
 	await featureRow(s, { x: M, y: 4.44, w: 5.75, name: "users", title: "Several people at once", body: "Split the room; every count lands in one stock take." });
@@ -818,32 +816,36 @@ async function main() {
 
 	// =========================================================== 16. The ask
 	s = pres.addSlide({ masterName: "Closing", sectionTitle: "The plan" });
-	s.addText("What I'm asking for", { placeholder: "title" });
-	s.addText("Four decisions to move from pilot to standard", { placeholder: "body" });
+	s.addText("Let me take it from here", { placeholder: "title" });
+	s.addText("I'm with the team through an agency today. I'm asking for the opportunity to take ownership of Stock Manager and implement it with the facilities teams.", { placeholder: "body" });
 	{
-		const asks = [
-			"Approve Stock Manager for The Tower and AI Center, and retire the spreadsheet.",
-			"Bring AI Center live as our second building.",
-			"Choose a second JLL contract for a pilot.",
-			"Agree long-term hosting and data governance with IT.",
+		const roles = [
+			["Own it", "Be the named owner: run, support and improve Stock Manager every day."],
+			["Implement it", "Take The Tower and AI Center fully live, and retire the spreadsheet."],
+			["Work with facilities", "Train the teams, set up each site and act on their feedback."],
+			["Grow it across JLL", "Pilot it on another contract, then build forecasting and budgets."],
 		];
-		const gap = 0.3, w = (R - M - gap) / 2, h = 1.55;
-		asks.forEach((a, i) => {
-			const x = M + (i % 2) * (w + gap), y = 2.45 + Math.floor(i / 2) * (h + gap);
-			s.addShape(SH.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.2, fill: { color: C.background1, transparency: 91 }, line: { color: C.background1, width: 0.75, transparency: 80 }, objectName: `Ask ${i + 1} card` });
-			text(s, `${i + 1}`, { x: x + 0.4, y: y + 0.28, w: 0.6, h: 0.9, fontFace: LIGHT_FACE, fontSize: 40, color: C.accent2, objectName: `Ask ${i + 1} number` });
-			text(s, a, { x: x + 1.15, y: y + 0.36, w: w - 1.5, h: h - 0.6, fontSize: 18, color: C.background1, objectName: `Ask ${i + 1}` });
+		const gap = 0.3, w = (R - M - gap) / 2, h = 1.5, top = 2.65;
+		roles.forEach(([title, body], i) => {
+			const x = M + (i % 2) * (w + gap), y = top + Math.floor(i / 2) * (h + 0.25);
+			s.addShape(SH.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.2, fill: { color: C.background1, transparency: 91 }, line: { color: C.background1, width: 0.75, transparency: 80 }, objectName: `${title} card` });
+			text(s, `${i + 1}`, { x: x + 0.4, y: y + 0.26, w: 0.6, h: 0.9, fontFace: LIGHT_FACE, fontSize: 40, color: C.accent2, objectName: `${title} number` });
+			text(s, [
+				{ text: title, options: { fontFace: HEAD, fontSize: 19, color: C.background1, breakLine: true } },
+				{ text: body, options: { fontSize: 15, color: C.accent6 } },
+			], { x: x + 1.15, y: y + 0.3, w: w - 1.5, h: h - 0.5, paraSpaceAfter: 4, objectName: title });
 		});
 		text(s, [
 			{ text: "Thank you", options: { fontFace: HEAD, fontSize: 22, color: C.background1, breakLine: true } },
 			{ text: "Adaelton Goulart (TOM)", options: { fontSize: 14, color: C.accent4 } },
-		], { x: M, y: 6.15, w: 6, h: 0.9, paraSpaceAfter: 2, objectName: "Thank you" });
-		s.addImage({ data: LOGO_ON_DARK, x: R - 2.1, y: 6.42, w: 0.36, h: 0.36, altText: "Stock Manager logo", objectName: "Logo" });
-		text(s, "Stock Manager", { x: R - 1.62, y: 6.42, w: 1.62, h: 0.36, fontFace: HEAD, fontSize: 15, color: C.background1, valign: "middle", objectName: "Product name" });
+		], { x: M, y: 6.25, w: 6, h: 0.9, paraSpaceAfter: 2, objectName: "Thank you" });
+		s.addImage({ data: LOGO_ON_DARK, x: R - 2.1, y: 6.52, w: 0.36, h: 0.36, altText: "Stock Manager logo", objectName: "Logo" });
+		text(s, "Stock Manager", { x: R - 1.62, y: 6.52, w: 1.62, h: 0.36, fontFace: HEAD, fontSize: 15, color: C.background1, valign: "middle", objectName: "Product name" });
 	}
 	s.addNotes(
-		"So, four decisions.\n\n" +
-			"First, approve Stock Manager as our system for The Tower and AI Center, and retire the spreadsheet. Second, bring AI Center live as the second building. Third, choose a second JLL contract where we can pilot it. Fourth, agree long-term hosting and data governance with IT, so it sits on infrastructure the business is comfortable with.\n\n" +
+		"I'll finish with what I'm asking for.\n\n" +
+			"I'm with the team through an agency today, and my role here isn't in technology. Stock Manager shows what I can bring: I designed it, built it, and it's already running The Tower's stock.\n\n" +
+			"I'd like the opportunity to take ownership of it. That means implementing it properly at The Tower and AI Center and retiring the spreadsheet, working with the facilities teams to train people and set up each site, and keeping it improving, starting with forecasting and budgets. If it works as well as I expect, I'd like to help take it to other JLL contracts.\n\n" +
 			"Thank you. I'm happy to take questions, or to show you the live system now.",
 	);
 
